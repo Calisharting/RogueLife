@@ -1,4 +1,5 @@
--- Rogue Life main window: one window with tabs for Poisons, Make, Lockpicking, Supplies and Settings.
+-- Rogue Life main window: one window with tabs for Poisons, Lockpicking, Supplies and Settings.
+-- (Poison making lives beside your Poisons window: see Vendor.lua.)
 local _, ns = ...
 local S = ns.Style
 
@@ -210,7 +211,7 @@ local function BuildPoisons(page)
     local tip = S.Text(right, 11, "regular", S.win.muted)
     tip:SetPoint("TOPLEFT", 0, -378)
     tip:SetWidth(rw)
-    tip:SetText("Dimmed icons aren't in your bags yet. Left-click a weapon on the bar to apply your set; right-click it to pick anything you're carrying.")
+    tip:SetText("Dimmed icons aren't in your bags yet. Left-click a weapon on the bar to apply your set; right-click it to pick anything you're carrying. To make poisons, open your Poisons window: Rogue Life's make panel appears beside it.")
 
     pageRefresh.poisons = function()
         local counts, best = ns.ScanBags()
@@ -251,176 +252,6 @@ local function BuildPoisons(page)
                 S.SetBorder(b, c.key == cur and S.accent or S.win.cardBorder)
             end
         end
-    end
-end
-
-------------------------------------------------------------
--- Make: poison crafting
-------------------------------------------------------------
-local selectedRecipe
-local openPoisons -- secure button that opens the Poisons window
-
-local function PoisonsWindowOpen()
-    return (ProfessionsFrame and ProfessionsFrame:IsShown()) or (TradeSkillFrame and TradeSkillFrame:IsShown()) or false
-end
-
-local function RecipeRows()
-    local counts = ns.ScanBags()
-    local rows = {}
-    for itemID, rec in pairs(ns.acct.recipes or {}) do
-        local fam, rank = ns.ClassifyItem(itemID)
-        if fam then
-            local canMake = math.huge
-            for reagent, qty in pairs(rec.reagents) do
-                canMake = math.min(canMake, math.floor(ns.ItemCount(reagent) / qty))
-            end
-            if canMake == math.huge then canMake = 0 end
-            canMake = canMake * rec.makes
-            -- How many more of this family your stock level wants (only for poisons in your set)
-            local need = 0
-            local set = ns.ActiveSet()
-            if set and (set.mh.poison == fam.key or set.oh.poison == fam.key) then
-                need = math.max(0, ns.db.stock.poison - (counts[fam.key] or 0))
-            end
-            table.insert(rows, { itemID = itemID, rec = rec, fam = fam, rank = rank or 0, have = ns.ItemCount(itemID),
-                canMake = canMake, need = need })
-        end
-    end
-    table.sort(rows, function(a, b)
-        if (a.need > 0) ~= (b.need > 0) then return a.need > 0 end
-        if a.fam.key ~= b.fam.key then return a.fam.key < b.fam.key end
-        return a.rank > b.rank
-    end)
-    return rows
-end
-
-local function MakeRecipe(row, count)
-    if not row or count < 1 then return end
-    if not (C_TradeSkillUI and C_TradeSkillUI.CraftRecipe) then
-        ns.Print("crafting isn't available on this client.")
-        return
-    end
-    if not PoisonsWindowOpen() then
-        ns.Print("open your Poisons window first (button below), then press Make again.")
-        return
-    end
-    local crafts = math.max(1, math.ceil(count / row.rec.makes))
-    local ok = pcall(C_TradeSkillUI.CraftRecipe, row.rec.recipeID, crafts)
-    if not ok then ns.Print("couldn't start crafting. Check you have the reagents.") end
-end
-
-local function BuildMake(page)
-    local listH = 300
-    local scroll, content = S.ScrollArea(page)
-    scroll:SetPoint("TOPLEFT")
-    scroll:SetPoint("TOPRIGHT", -18, 0)
-    scroll:SetHeight(listH)
-    content:SetWidth(INNER - 18)
-    local empty = S.Text(page, 12, "regular", S.win.muted)
-    empty:SetPoint("TOPLEFT", 4, -6)
-    empty:SetWidth(INNER - 30)
-    empty:SetText("Rogue Life hasn't seen your recipes yet. Open your Poisons window once and they'll appear here.")
-    local cards = Pool(function()
-        local c = S.CardRow(content, INNER - 18, 44)
-        c:SetScript("OnClick", function(self) selectedRecipe = self.row.itemID; RefreshCurrent() end)
-        return c
-    end)
-
-    -- Detail panel
-    local detail = CreateFrame("Frame", nil, page)
-    detail:SetPoint("TOPLEFT", 0, -listH - 10)
-    detail:SetPoint("BOTTOMRIGHT")
-    S.Box(detail, S.win.card, S.win.cardBorder)
-    local dTitle = S.Text(detail, 14, "bold")
-    dTitle:SetPoint("TOPLEFT", 14, -12)
-    local dSub = S.Text(detail, 11, "regular", S.win.muted)
-    dSub:SetPoint("TOPLEFT", dTitle, "BOTTOMLEFT", 0, -4)
-    local reagentLines = Pool(function()
-        local r = CreateFrame("Frame", nil, detail)
-        r:SetSize(INNER - 40, 22)
-        r.icon = r:CreateTexture(nil, "ARTWORK")
-        r.icon:SetSize(18, 18)
-        r.icon:SetPoint("LEFT")
-        r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        r.name = S.Text(r, 12, "regular")
-        r.name:SetPoint("LEFT", r.icon, "RIGHT", 8, 0)
-        r.count = S.Text(r, 12, "semi")
-        r.count:SetPoint("RIGHT", -150, 0)
-        r.count:SetJustifyH("RIGHT")
-        return r
-    end)
-    local makeOne = S.WButton(detail, "Make 1", 90, 26)
-    makeOne:SetPoint("BOTTOMRIGHT", -12, 12)
-    local makeAll = S.WButton(detail, "Make what I need", 150, 26, nil, true)
-    makeAll:SetPoint("RIGHT", makeOne, "LEFT", -8, 0)
-
-    -- "Open Poisons" has to be a secure button (it casts your Poisons skill)
-    openPoisons = CreateFrame("Button", "RogueLifeOpenPoisons", UIParent, "SecureActionButtonTemplate")
-    openPoisons:SetSize(130, 26)
-    openPoisons:RegisterForClicks("AnyUp", "AnyDown")
-    openPoisons:SetAttribute("type", "spell")
-    openPoisons:SetAttribute("spell", ns.SpellName(2842) or "Poisons")
-    S.Box(openPoisons, S.win.card, S.win.cardBorder)
-    openPoisons.text = S.Text(openPoisons, 12, "semi")
-    openPoisons.text:SetPoint("CENTER")
-    openPoisons.text:SetText("Open Poisons")
-    openPoisons:SetScript("OnEnter", function(self) self:SetBackdropBorderColor(unpack(S.accent)) end)
-    openPoisons:SetScript("OnLeave", function(self) self:SetBackdropBorderColor(unpack(S.win.cardBorder)) end)
-    openPoisons:SetFrameStrata("DIALOG")
-    openPoisons:Hide()
-
-    pageRefresh.make = function()
-        local rows = RecipeRows()
-        empty:SetShown(#rows == 0)
-        local sel
-        for i, row in ipairs(rows) do
-            local c = cards:Get(i)
-            c.row = row
-            c:ClearAllPoints()
-            c:SetPoint("TOPLEFT", 0, -(i - 1) * 50)
-            c.icon:SetTexture(ns.ItemIcon(row.itemID))
-            c.title:SetText(ns.ItemName(row.itemID))
-            c.sub:SetText(("You have %d  |  can make %d"):format(row.have, row.canMake))
-            if row.need > 0 then
-                c.tag:SetText(("Need %d"):format(row.need)); c.tag:SetTextColor(unpack(S.win.warn))
-            elseif row.canMake > 0 then
-                c.tag:SetText("Ready"); c.tag:SetTextColor(unpack(S.win.good))
-            else
-                c.tag:SetText("No reagents"); c.tag:SetTextColor(unpack(S.win.muted))
-            end
-            if not selectedRecipe then selectedRecipe = row.itemID end
-            c:SetSelected(row.itemID == selectedRecipe)
-            if row.itemID == selectedRecipe then sel = row end
-        end
-        cards:HideFrom(#rows + 1)
-        content:SetHeight(math.max(#rows * 50, 10))
-
-        detail:SetShown(sel ~= nil)
-        if openPoisons then
-            openPoisons:ClearAllPoints()
-            openPoisons:SetPoint("BOTTOMLEFT", detail, "BOTTOMLEFT", 12, 12)
-            if not InCombatLockdown() then openPoisons:SetShown(win:IsShown() and current == "make" and not PoisonsWindowOpen()) end
-        end
-        if not sel then return end
-        dTitle:SetText(ns.ItemName(sel.itemID))
-        dSub:SetText(("Makes %d each time  |  you have %d"):format(sel.rec.makes, sel.have))
-        local i = 0
-        for reagent, qty in pairs(sel.rec.reagents) do
-            i = i + 1
-            local r = reagentLines:Get(i)
-            r:ClearAllPoints()
-            r:SetPoint("TOPLEFT", 14, -56 - (i - 1) * 24)
-            r.icon:SetTexture(ns.ItemIcon(reagent))
-            r.name:SetText(ns.ItemName(reagent))
-            local have = ns.ItemCount(reagent)
-            r.count:SetText(("%d / %d each"):format(have, qty))
-            if have < qty then r.count:SetTextColor(1, 0.45, 0.45) else r.count:SetTextColor(unpack(S.win.text)) end
-        end
-        reagentLines:HideFrom(i + 1)
-        local target = sel.need > 0 and math.min(sel.need, sel.canMake) or sel.canMake
-        makeAll.text:SetText(sel.need > 0 and ("Make %d I need"):format(target) or ("Make all (%d)"):format(target))
-        makeAll:SetScript("OnClick", function() MakeRecipe(sel, target) end)
-        makeOne:SetScript("OnClick", function() MakeRecipe(sel, sel.rec.makes) end)
     end
 end
 
@@ -930,13 +761,12 @@ end
 ------------------------------------------------------------
 -- Window
 ------------------------------------------------------------
-local TITLES = { poisons = "Poisons", make = "Make poisons", locks = "Lockpicking", supplies = "Supplies", settings = "Settings" }
+local TITLES = { poisons = "Poisons", locks = "Lockpicking", supplies = "Supplies", settings = "Settings" }
 
 local function Select(key)
     current = key
     for k, p in pairs(pages) do p:SetShown(k == key) end
     win.title:SetText(TITLES[key])
-    if openPoisons and not InCombatLockdown() and key ~= "make" then openPoisons:Hide() end
     win.footer:SetText("")
     RefreshCurrent()
 end
@@ -951,11 +781,11 @@ local function Build()
     tabFrame:SetPoint("TOPLEFT", 12, -72)
     tabFrame:SetSize(INNER, 26)
     tabs = S.Tabs(tabFrame, {
-        { key = "poisons", label = "Poisons" }, { key = "make", label = "Make" }, { key = "locks", label = "Lockpicking" },
+        { key = "poisons", label = "Poisons" }, { key = "locks", label = "Lockpicking" },
         { key = "supplies", label = "Supplies" }, { key = "settings", label = "Settings" },
     }, INNER, Select)
 
-    for _, key in ipairs({ "poisons", "make", "locks", "supplies", "settings" }) do
+    for _, key in ipairs({ "poisons", "locks", "supplies", "settings" }) do
         local p = CreateFrame("Frame", nil, win)
         p:SetPoint("TOPLEFT", 12, -110)
         p:SetPoint("BOTTOMRIGHT", -12, 28)
@@ -963,15 +793,11 @@ local function Build()
         pages[key] = p
     end
     BuildPoisons(pages.poisons)
-    BuildMake(pages.make)
     BuildLocks(pages.locks)
     BuildSupplies(pages.supplies)
     BuildSettings(pages.settings)
 
     win:SetScript("OnShow", function() tabs:Select(current) end)
-    win:SetScript("OnHide", function()
-        if openPoisons and not InCombatLockdown() then openPoisons:Hide() end
-    end)
 end
 
 function ns.OpenOptions(tab)
@@ -986,9 +812,6 @@ end
 
 -- Keep the window current while it's open
 ns.On("BAG_UPDATE_DELAYED", function() if win and win:IsShown() then RefreshCurrent() end end)
-ns.On("TRADE_SKILL_SHOW", function() C_Timer.After(0.6, RefreshCurrent) end)
-ns.On("TRADE_SKILL_CLOSE", function() C_Timer.After(0.2, RefreshCurrent) end)
-ns.On("PLAYER_REGEN_DISABLED", function() if openPoisons then openPoisons:Hide() end end)
 
 ------------------------------------------------------------
 -- Entry in Blizzard's AddOns settings: a button that opens the window

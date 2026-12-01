@@ -1,8 +1,8 @@
 # Rogue Life
 
 ## 0.8.0
-- One Rogue Life window with tabs: Poisons, Make, Lockpicking, Supplies and Settings. New look: header, big numbers, filled tabs, card rows and detail panels, in rogue yellow.
-- New Make tab: every poison recipe you know, with reagents you have against what's needed, how many you can make, and Make 1 / Make what I need buttons. An Open Poisons button opens your profession window when needed.
+- One Rogue Life window with tabs: Poisons, Lockpicking, Supplies and Settings. New look: header, big numbers, filled tabs, card rows and detail panels, in rogue yellow.
+- Make panel beside your Poisons window (Forever only allows crafting while it's open): one row per poison you know, what you have, what your stock level still needs, how many your reagents allow, and Make 1 / Make what I need buttons.
 - Lockpicking tab: your skill in big numbers with a progress line; Train (search, All/Suggested filter, detail panel with Map and Track), Requests (duty, invites, boxes you're holding, recent jobs) and My bags (locked boxes and whether you can pick them).
 - Lockpicking route now has 15 spots, including Lake Everstill, Windshear Mine, the Temple of Atal'Hakkar, the Bay of Storms and Blackrock Depths.
 - Bundled Inter font (SIL Open Font License) for crisp text without outlines. Korean and Chinese clients use the game font.
