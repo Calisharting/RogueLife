@@ -1,5 +1,8 @@
 # Rogue Life
 
+## 0.8.7
+- Removed the make panel beside the Poisons window (it covered other profession buttons). Rogue Life still reads your recipes quietly when you open the window, so Top up buys the right reagents.
+
 ## 0.8.6
 - Fix: a weapon button could stay red after you'd fixed it (it only rechecked when your bags changed). Both weapons are now rechecked every half-second, so the colour always matches what's on them.
 - Weapon tooltips now say why a button is flagged, or "All good".

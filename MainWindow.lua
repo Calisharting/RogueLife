@@ -211,7 +211,7 @@ local function BuildPoisons(page)
     local tip = S.Text(right, 11, "regular", S.win.muted)
     tip:SetPoint("TOPLEFT", 0, -378)
     tip:SetWidth(rw)
-    tip:SetText("Dimmed icons aren't in your bags yet. Left-click a weapon on the bar to apply your set; right-click it to pick anything you're carrying. To make poisons, open your Poisons window: Rogue Life's make panel appears beside it.")
+    tip:SetText("Dimmed icons aren't in your bags yet. Left-click a weapon on the bar to apply your set; right-click it to pick anything you're carrying.")
 
     pageRefresh.poisons = function()
         local counts, best = ns.ScanBags()
@@ -270,7 +270,7 @@ local STEPS = {
       done = function() return ns.db.onboard.setChosen end,
       button = "Choose", action = function() ns.OpenOptions("poisons") end },
     { key = "recipes", title = "Open your Poisons window once",
-      text = "Rogue Life reads your recipes from it. After that it can top up the right reagents at the vendor and make poisons for you.",
+      text = "Rogue Life reads your recipes from it, so Top up at the poison vendor buys the right reagents.",
       done = function() return next(ns.acct.recipes or {}) ~= nil end,
       secure = true },
     { key = "bar", title = "Place your weapon bar",
