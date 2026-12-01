@@ -144,52 +144,210 @@ function ns.DebugWeapons()
 end
 
 ------------------------------------------------------------
--- Apply button (secure, so it works with a click or key binding)
+-- Weapon bar: one crisp icon per hand. Left-click applies, right-click opens the bag menu.
 ------------------------------------------------------------
-local applyButton
+local S = ns.Style
+local bar, applyButton, flyout
+local handButtons = {}
 local pendingUpdate = false
+local SIZE, GAP = 32, 6
+
+local function FamilyIcon(fam, best)
+    if best and best[fam.key] then return ns.ItemIcon(best[fam.key].itemID) end
+    return ns.ItemIcon(fam.ids[#fam.ids])
+end
 
 function ns.NextApplyAction()
     local _, best = ns.ScanBags()
     for _, need in ipairs(ns.WeaponNeeds()) do
         local item = best[need.fam.key]
-        if item then
-            return { slot = need.hand.slot, itemID = item.itemID, need = need }
-        end
+        if item then return { slot = need.hand.slot, itemID = item.itemID, need = need } end
     end
 end
 
-local function UpdateApplyButton()
-    local b = applyButton
-    if not b then return end
-    local action = ns.NextApplyAction()
-    b.action = action
-    if action then
-        b:SetAttribute("macrotext", ("/use item:%d\n/use %d"):format(action.itemID, action.slot))
-        b.icon:SetTexture(ns.ItemIcon(action.itemID))
-        b.icon:SetDesaturated(false)
-        b.label:SetText(action.slot == 16 and "MH" or "OH")
-        b.glow:Show()
-    else
-        b:SetAttribute("macrotext", "")
-        b.icon:SetTexture("Interface\\Icons\\Ability_Rogue_DualWeild")
-        b.icon:SetDesaturated(true)
-        b.label:SetText("")
-        b.glow:Hide()
+-- Works out what a hand's button should show and do
+local function HandPlan(hand, best, needs)
+    local scan = ns.ScanHand(hand.slot)
+    if not scan then return nil end
+    local set = ns.ActiveSet()
+    local want = set and set[hand.key] or {}
+    local plan = { scan = scan, state = "ok" }
+    for _, need in ipairs(needs) do
+        if need.hand.slot == hand.slot then
+            plan.state = need.low and "low" or "missing"
+            plan.need = need
+            if best[need.fam.key] then plan.itemID = best[need.fam.key].itemID end
+            break
+        end
     end
-    if ns.db.button.show then b:Show() else b:Hide() end
+    -- Nothing needed: clicking refreshes the set's poison
+    if not plan.itemID and want.poison and want.poison ~= "none" and best[want.poison] then
+        plan.itemID = best[want.poison].itemID
+    end
+    local fam = scan.poison or (plan.need and plan.need.fam) or (want.poison and ns.Family(want.poison))
+    plan.icon = (fam and FamilyIcon(fam, best)) or GetInventoryItemTexture("player", hand.slot)
+    return plan
+end
+
+local function FormatTime(minutes)
+    if not minutes then return "" end
+    if minutes >= 1 then return ("%dm"):format(math.floor(minutes)) end
+    return ("%ds"):format(math.floor(minutes * 60))
+end
+
+local function UpdateTimers()
+    local allFine = true
+    for _, b in ipairs(handButtons) do
+        if b:IsShown() and b.plan then
+            local ok, hasMH, mhExp, mhCh, _, hasOH, ohExp, ohCh = pcall(GetWeaponEnchantInfo)
+            local has, exp, ch
+            if ok then
+                if b.hand.slot == 16 then has, exp, ch = hasMH, mhExp, mhCh else has, exp, ch = hasOH, ohExp, ohCh end
+            end
+            local minutes = has and exp and exp / 60000 or nil
+            b.timer:SetText(b.plan.scan.poison and FormatTime(minutes) or "")
+            b.count:SetText((has and ch and ch > 0) and ch or "")
+            local state = b.plan.state
+            if state == "ok" and b.plan.scan.poison and minutes and minutes < ns.db.weapons.minMinutes then state = "low" end
+            if state == "missing" then
+                S.SetBorder(b, S.bad); b.icon:SetDesaturated(true); b.timer:SetTextColor(unpack(S.bad))
+            elseif state == "low" then
+                S.SetBorder(b, S.low); b.icon:SetDesaturated(false); b.timer:SetTextColor(unpack(S.low))
+            else
+                S.SetBorder(b, S.border); b.icon:SetDesaturated(false); b.timer:SetTextColor(1, 1, 1)
+            end
+            if state ~= "ok" then allFine = false end
+        end
+    end
+    if bar then
+        bar:SetAlpha((ns.db.bar.fade and allFine) and ns.db.bar.fadeAlpha or 1)
+    end
+end
+
+local function UpdateBar()
+    if not bar then return end
+    local _, best = ns.ScanBags()
+    local needs = ns.WeaponNeeds()
+    local shown = 0
+    for _, b in ipairs(handButtons) do
+        local plan = ns.HasPoisonSkill() and HandPlan(b.hand, best, needs)
+        b.plan = plan or nil
+        if plan then
+            b.icon:SetTexture(plan.icon)
+            b:SetAttribute("macrotext1", plan.itemID and ("/use item:%d\n/use %d"):format(plan.itemID, b.hand.slot) or "")
+            b:Show()
+            shown = shown + 1
+        else
+            b:SetAttribute("macrotext1", "")
+            b:Hide()
+        end
+    end
+    if ns.db.bar.show and shown > 0 then bar:Show() else bar:Hide() end
+    -- Hidden button kept for the "apply next" key binding
+    local action = ns.NextApplyAction()
+    applyButton:SetAttribute("macrotext", action and ("/use item:%d\n/use %d"):format(action.itemID, action.slot) or "")
+    UpdateTimers()
 end
 
 function ns.UpdateButtons()
     if InCombatLockdown() then pendingUpdate = true; return end
-    UpdateApplyButton()
+    UpdateBar()
     if ns.UpdateLockButton then ns.UpdateLockButton() end
 end
 
--- Shared look for the two action buttons
+------------------------------------------------------------
+-- Bag menu (flyout) of every poison and stone you're carrying
+------------------------------------------------------------
+local flyoutButtons = {}
+local function HideFlyout()
+    if flyout and not InCombatLockdown() then flyout:Hide() end
+end
+
+local function ShowFlyout(owner)
+    if InCombatLockdown() then return end
+    if flyout:IsShown() and flyout.owner == owner then flyout:Hide(); return end
+    local _, best = ns.ScanBags()
+    local entries = {}
+    for _, list in ipairs({ ns.Poisons, ns.Stones }) do
+        for _, fam in ipairs(list) do
+            if best[fam.key] then table.insert(entries, best[fam.key].itemID) end
+        end
+    end
+    if #entries == 0 then ns.Print("no poisons or stones in your bags."); return end
+    for i, itemID in ipairs(entries) do
+        local fb = flyoutButtons[i]
+        if not fb then
+            fb = S.IconButton("RogueLifeFlyout" .. i, flyout, "SecureActionButtonTemplate", SIZE - 4)
+            fb:RegisterForClicks("AnyUp", "AnyDown")
+            fb:SetAttribute("type1", "macro")
+            fb:HookScript("OnClick", function() C_Timer.After(0, HideFlyout) end)
+            fb:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetItemByID(self.itemID)
+                GameTooltip:Show()
+            end)
+            fb:SetScript("OnLeave", GameTooltip_Hide)
+            flyoutButtons[i] = fb
+        end
+        fb.itemID = itemID
+        fb.icon:SetTexture(ns.ItemIcon(itemID))
+        fb.count:SetText(ns.ItemCount(itemID))
+        fb:SetAttribute("macrotext1", ("/use item:%d\n/use %d"):format(itemID, owner.hand.slot))
+        fb:ClearAllPoints()
+        fb:SetPoint("BOTTOM", flyout, "BOTTOM", 0, 4 + (i - 1) * (SIZE))
+        fb:Show()
+    end
+    for i = #entries + 1, #flyoutButtons do flyoutButtons[i]:Hide() end
+    flyout:SetSize(SIZE + 4, #entries * SIZE + 4)
+    flyout:ClearAllPoints()
+    flyout:SetPoint("BOTTOM", owner, "TOP", 0, 4)
+    flyout.owner = owner
+    flyout:Show()
+end
+
+------------------------------------------------------------
+-- Slow weapon in main hand?
+------------------------------------------------------------
+function ns.SlowWeaponAdvice()
+    local mh, oh = GetInventoryItemID("player", 16), GetInventoryItemID("player", 17)
+    if not mh or not oh then return nil end
+    local _, _, _, mhLoc, _, mhClass, mhSub = GetInstant(mh)
+    local _, _, _, ohLoc, _, ohClass, ohSub = GetInstant(oh)
+    if mhLoc ~= "INVTYPE_WEAPON" or ohLoc ~= "INVTYPE_WEAPON" or mhSub ~= ohSub then return nil end
+    local mhSpeed, ohSpeed = UnitAttackSpeed("player")
+    if mhSpeed and ohSpeed and ohSpeed > mhSpeed + 0.05 then
+        return ("Your slower weapon is in your off hand (%.1f vs %.1f). Type /rl swap to swap them."):format(ohSpeed, mhSpeed)
+    end
+end
+
+function ns.SwapWeapons()
+    if InCombatLockdown() then ns.Print("can't swap weapons in combat."); return end
+    PickupInventoryItem(16)
+    PickupInventoryItem(17)
+    ClearCursor()
+end
+
+local lastAdvice
+ns.On("PLAYER_EQUIPMENT_CHANGED", function(slot)
+    if slot ~= 16 and slot ~= 17 then return end
+    C_Timer.After(0.5, function()
+        local advice = ns.SlowWeaponAdvice()
+        if advice and advice ~= lastAdvice then ns.Print(advice) end
+        lastAdvice = advice
+    end)
+end)
+
+------------------------------------------------------------
+-- Build the bar
+------------------------------------------------------------
+local function SaveBarPosition()
+    local point, _, rel, x, y = bar:GetPoint()
+    ns.db.bar.point = { point, rel, x, y }
+end
+
+-- Used by the Pick Lock button in Locks.lua
 function ns.MakeActionButton(name, defaultPoint)
-    local b = CreateFrame("Button", name, UIParent, "SecureActionButtonTemplate")
-    b:SetSize(40, 40)
+    local b = S.IconButton(name, UIParent, "SecureActionButtonTemplate", SIZE)
     b:RegisterForClicks("AnyUp", "AnyDown")
     b:SetAttribute("type", "macro")
     b:SetAttribute("macrotext", "")
@@ -204,52 +362,94 @@ function ns.MakeActionButton(name, defaultPoint)
         local point, _, rel, x, y = self:GetPoint()
         ns.db.button[name] = { point, rel, x, y }
     end)
-    b.icon = b:CreateTexture(nil, "ARTWORK")
-    b.icon:SetAllPoints()
-    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    b.border = b:CreateTexture(nil, "OVERLAY")
-    b.border:SetTexture("Interface\\Buttons\\UI-Quickslot2")
-    b.border:SetPoint("CENTER")
-    b.border:SetSize(66, 66)
-    b.glow = b:CreateTexture(nil, "OVERLAY")
-    b.glow:SetTexture("Interface\\Buttons\\CheckButtonHilight")
-    b.glow:SetBlendMode("ADD")
-    b.glow:SetAllPoints()
-    b.glow:Hide()
-    b.label = b:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
-    b.label:SetPoint("BOTTOMRIGHT", -2, 2)
-    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-
     local saved = ns.db.button[name]
     b:ClearAllPoints()
-    if saved then
-        b:SetPoint(saved[1], UIParent, saved[2], saved[3], saved[4])
-    else
-        b:SetPoint(unpack(defaultPoint))
-    end
+    if saved then b:SetPoint(saved[1], UIParent, saved[2], saved[3], saved[4]) else b:SetPoint(unpack(defaultPoint)) end
     return b
 end
 
 ns.On("ADDON_READY", function()
-    applyButton = ns.MakeActionButton("RogueLifeApplyButton", { "CENTER", UIParent, "CENTER", -230, -160 })
-    applyButton:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("Rogue Life: apply poisons")
-        local set = ns.ActiveSet()
-        if set then GameTooltip:AddLine("Set: " .. set.name, 1, 1, 1) end
-        if self.action then
-            GameTooltip:AddLine(("Click to apply %s to your %s."):format(ns.ItemName(self.action.itemID),
-                self.action.slot == 16 and "main hand" or "off hand"), 0.4, 1, 0.4, true)
-        else
-            GameTooltip:AddLine("Nothing to apply right now.", 0.7, 0.7, 0.7)
-        end
-        for _, line in ipairs(ns.WeaponStatusLines()) do GameTooltip:AddLine(line, 1, 1, 1) end
-        GameTooltip:AddLine("Shift-drag to move. Bind a key under Keybindings > AddOns.", 0.6, 0.6, 0.6, true)
-        GameTooltip:Show()
+    ns.db.bar = ns.db.bar or {}
+    local cfg = ns.db.bar
+    if cfg.show == nil then cfg.show = true end
+    if cfg.fade == nil then cfg.fade = true end
+    cfg.fadeAlpha = cfg.fadeAlpha or 0.5
+    cfg.scale = cfg.scale or 1
+
+    bar = CreateFrame("Frame", "RogueLifeBar", UIParent)
+    bar:SetSize(SIZE * 2 + GAP, SIZE + 14)
+    bar:SetMovable(true)
+    bar:SetClampedToScreen(true)
+    bar:SetScale(cfg.scale)
+    if cfg.point then
+        bar:SetPoint(cfg.point[1], UIParent, cfg.point[2], cfg.point[3], cfg.point[4])
+    else
+        bar:SetPoint("CENTER", UIParent, "CENTER", 0, -200)
+    end
+
+    for i, hand in ipairs(HANDS) do
+        local b = S.IconButton(i == 1 and "RogueLifeMHButton" or "RogueLifeOHButton", bar, "SecureActionButtonTemplate", SIZE)
+        b.hand = hand
+        b:RegisterForClicks("AnyUp", "AnyDown")
+        b:SetAttribute("type1", "macro")
+        b:SetPoint("TOPLEFT", (i - 1) * (SIZE + GAP), 0)
+        b:RegisterForDrag("LeftButton")
+        b:SetScript("OnDragStart", function()
+            if IsShiftKeyDown() and not InCombatLockdown() then bar:StartMoving() end
+        end)
+        b:SetScript("OnDragStop", function() bar:StopMovingOrSizing(); SaveBarPosition() end)
+        b:HookScript("OnClick", function(self, mouse, down)
+            if mouse == "RightButton" and not down then ShowFlyout(self) end
+        end)
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine(hand.label, unpack(S.accent))
+            local set = ns.ActiveSet()
+            if set then GameTooltip:AddLine("Set: " .. set.name, 1, 1, 1) end
+            for _, line in ipairs(ns.WeaponStatusLines()) do
+                if line:find(hand.label, 1, true) == 1 then GameTooltip:AddLine(line, 0.8, 0.8, 0.8) end
+            end
+            if self.plan and self.plan.need then
+                GameTooltip:AddLine(self.plan.need.reason, unpack(self.plan.state == "low" and S.low or S.bad))
+            end
+            if self.plan and self.plan.itemID then
+                GameTooltip:AddLine("Left-click: apply " .. ns.ItemName(self.plan.itemID), 0.6, 0.6, 0.6)
+            end
+            GameTooltip:AddLine("Right-click: choose from your bags", 0.6, 0.6, 0.6)
+            GameTooltip:AddLine("Shift-drag: move", 0.6, 0.6, 0.6)
+            if hand.slot == 16 then
+                local advice = ns.SlowWeaponAdvice()
+                if advice then GameTooltip:AddLine(advice, unpack(S.low)) end
+            end
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", GameTooltip_Hide)
+        handButtons[i] = b
+    end
+
+    flyout = CreateFrame("Frame", "RogueLifeFlyout", UIParent)
+    S.Panel(flyout, true)
+    flyout:SetFrameStrata("DIALOG")
+    flyout:Hide()
+
+    applyButton = CreateFrame("Button", "RogueLifeApplyButton", UIParent, "SecureActionButtonTemplate")
+    applyButton:RegisterForClicks("AnyUp", "AnyDown")
+    applyButton:SetAttribute("type", "macro")
+    applyButton:SetAttribute("macrotext", "")
+    applyButton:Hide()
+
+    local elapsed = 0
+    bar:SetScript("OnUpdate", function(_, dt)
+        elapsed = elapsed + dt
+        if elapsed >= 0.5 then elapsed = 0; UpdateTimers() end
     end)
-    applyButton:SetScript("OnLeave", GameTooltip_Hide)
     ns.UpdateButtons()
 end)
+
+function ns.SetBarScale(scale)
+    ns.db.bar.scale = scale
+    if bar and not InCombatLockdown() then bar:SetScale(scale) end
+end
 
 ------------------------------------------------------------
 -- Refreshing a poison asks "replace X with Y?". Confirm it when it's the same kind of poison.
@@ -281,6 +481,9 @@ ns.On("PLAYER_EQUIPMENT_CHANGED", QueueUpdate)
 ns.On("PLAYER_REGEN_ENABLED", function()
     if pendingUpdate then pendingUpdate = false end
     ns.UpdateButtons()
+end)
+ns.On("PLAYER_REGEN_DISABLED", function()
+    if flyout then flyout:Hide() end
 end)
 
 -- Out of combat, warn when a weapon loses its poison or it's about to run out

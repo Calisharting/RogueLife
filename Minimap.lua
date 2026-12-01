@@ -36,29 +36,14 @@ function ns.UpdateMinimapButton()
 end
 
 local function Create()
-    button = CreateFrame("Button", "RogueLifeMinimapButton", Minimap)
-    button:SetSize(31, 31)
+    button = ns.Style.IconButton("RogueLifeMinimapButton", Minimap, nil, 24)
     button:SetFrameStrata("MEDIUM")
     button:SetFrameLevel(8)
     button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     button:RegisterForDrag("LeftButton")
-    button:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
-
-    local bg = button:CreateTexture(nil, "BACKGROUND")
-    bg:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
-    bg:SetSize(20, 20)
-    bg:SetPoint("TOPLEFT", 7, -5)
-
-    local icon = button:CreateTexture(nil, "ARTWORK")
-    icon:SetTexture("Interface\\Icons\\Ability_Rogue_DualWeild")
-    icon:SetSize(17, 17)
-    icon:SetPoint("TOPLEFT", 7, -6)
-    icon:SetTexCoord(0.05, 0.95, 0.05, 0.95)
-
-    local border = button:CreateTexture(nil, "OVERLAY")
-    border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
-    border:SetSize(53, 53)
-    border:SetPoint("TOPLEFT")
+    button.icon:SetTexture("Interface\\Icons\\Ability_Rogue_DualWeild")
+    button:HookScript("OnEnter", function(self) ns.Style.SetBorder(self, ns.Style.accent) end)
+    button:HookScript("OnLeave", function(self) ns.Style.SetBorder(self, ns.Style.border) end)
 
     button:SetScript("OnClick", function(_, mouse)
         if IsShiftKeyDown() then
@@ -76,9 +61,9 @@ local function Create()
         self:SetScript("OnUpdate", nil)
     end)
 
-    button:SetScript("OnEnter", function(self)
+    button:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:AddLine("Rogue Life")
+        GameTooltip:AddLine("Rogue Life", unpack(ns.Style.accent))
         local set = ns.ActiveSet()
         if set then GameTooltip:AddLine("Poison set: " .. set.name, 1, 1, 1) end
         for _, line in ipairs(ns.WeaponStatusLines()) do GameTooltip:AddLine(line, 1, 1, 1) end
@@ -93,7 +78,7 @@ local function Create()
         GameTooltip:AddLine("Drag to move around the minimap", 0.6, 0.6, 0.6)
         GameTooltip:Show()
     end)
-    button:SetScript("OnLeave", GameTooltip_Hide)
+    button:HookScript("OnLeave", GameTooltip_Hide)
 
     ns.UpdateMinimapButton()
 end

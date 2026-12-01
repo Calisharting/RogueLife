@@ -1,5 +1,13 @@
 # Rogue Life
 
+## 0.3.0
+- New clean, crisp look in the style of Tukui: flat dark panels, pixel-perfect 1px borders, cropped icons. Uses Tukui's or ElvUI's own styling and font if you run them.
+- Weapon bar: one icon per hand with time left and charges. Border turns amber when running low and red when there's no poison. Fades while everything's fine.
+- Left-click a weapon to apply or refresh its poison. Right-click to choose any poison or stone from your bags.
+- Warns if your slower weapon is in your off hand; /rl swap swaps them.
+- Pick Lock button now opens boxes once they're picked, and shows how many are waiting.
+- Restyled lockpicking window and minimap button.
+
 ## 0.2.0
 - Minimap button: left-click for options, right-click for lockpicking, shift-click to switch poison set. Drag it around the minimap; hide it in the options or with /rl minimap.
 

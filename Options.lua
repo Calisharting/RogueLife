@@ -378,7 +378,10 @@ local function Build()
     CheckLine("Warn me when a weapon has no poison or it's running out", function() return db.weapons.warn end, function(v) db.weapons.warn = v end)
     NumberLine("Running out means fewer minutes than", function() return db.weapons.minMinutes end, function(n) db.weapons.minMinutes = n end, LEFT + 26)
     NumberLine("or fewer charges than", function() return db.weapons.minCharges end, function(n) db.weapons.minCharges = n end, LEFT + 26)
-    CheckLine("Show the apply button (shift-drag to move it)", function() return db.button.show end, function(v) db.button.show = v end)
+    CheckLine("Show the weapon bar (shift-drag an icon to move it)", function() return db.bar.show end, function(v) db.bar.show = v end)
+    CheckLine("Fade the weapon bar while everything's fine", function() return db.bar.fade end, function(v) db.bar.fade = v end, 26)
+    NumberLine("Weapon bar size (%)", function() return math.floor((db.bar.scale or 1) * 100 + 0.5) end,
+        function(n) ns.SetBarScale(math.min(math.max(n, 50), 200) / 100) end, LEFT + 26)
 
     -- Alerts
     Header("Alerts")

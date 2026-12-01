@@ -1,0 +1,161 @@
+-- Rogue Life styling: Tukui-like flat panels. If Tukui or ElvUI is loaded, their own templates are used.
+local _, ns = ...
+
+local S = {}
+ns.Style = S
+
+local WHITE = "Interface\\Buttons\\WHITE8x8"
+S.backdrop = { 0.1, 0.1, 0.1, 0.9 }
+S.border   = { 0, 0, 0, 1 }
+S.accent   = { 1, 0.96, 0.41 }      -- rogue class colour
+S.low      = { 1, 0.6, 0 }
+S.bad      = { 0.85, 0.15, 0.15 }
+S.good     = { 0.3, 0.8, 0.3 }
+
+-- One physical screen pixel in UI units, so borders stay exactly 1px at any UI scale (as Tukui does)
+function S.Mult()
+    local _, h = GetPhysicalScreenSize()
+    local scale = UIParent:GetEffectiveScale()
+    if not h or h == 0 or not scale or scale == 0 then return 1 end
+    return 768 / h / scale
+end
+
+local function Crisp(tex)
+    if tex.SetSnapToPixelGrid then tex:SetSnapToPixelGrid(false) end
+    if tex.SetTexelSnappingBias then tex:SetTexelSnappingBias(0) end
+end
+
+function S.Font(fs, size, flags)
+    local font = (ns.uiFont) or STANDARD_TEXT_FONT
+    fs:SetFont(font, size or 12, flags or "OUTLINE")
+    fs:SetShadowOffset(0, 0)
+end
+
+local function IsAddOnLoadedSafe(name)
+    if C_AddOns and C_AddOns.IsAddOnLoaded then return C_AddOns.IsAddOnLoaded(name) end
+    return IsAddOnLoaded and IsAddOnLoaded(name)
+end
+
+local function HasUIPack(frame)
+    return type(frame.SetTemplate) == "function" and (IsAddOnLoadedSafe("Tukui") or IsAddOnLoadedSafe("ElvUI"))
+end
+
+-- Flat dark panel with a 1px border
+function S.Panel(frame, transparent)
+    if HasUIPack(frame) then
+        local ok = pcall(frame.SetTemplate, frame, transparent and "Transparent" or "Default")
+        if ok then frame.rlStyled = "pack"; return frame end
+    end
+    if not frame.SetBackdrop and BackdropTemplateMixin then Mixin(frame, BackdropTemplateMixin) end
+    if frame.SetBackdrop then
+        frame:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = S.Mult() })
+        frame:SetBackdropColor(unpack(S.backdrop))
+        frame:SetBackdropBorderColor(unpack(S.border))
+    end
+    frame.rlStyled = "own"
+    return frame
+end
+
+-- Changes the 1px border colour (used for low / missing states)
+function S.SetBorder(frame, colour)
+    colour = colour or S.border
+    if frame.rlBorder then
+        for _, t in ipairs(frame.rlBorder) do t:SetColorTexture(colour[1], colour[2], colour[3], colour[4] or 1) end
+    elseif frame.SetBackdropBorderColor then
+        frame:SetBackdropBorderColor(colour[1], colour[2], colour[3], colour[4] or 1)
+    end
+end
+
+-- Draws a 1px border with textures (works on secure buttons without the backdrop mixin)
+function S.Border(frame)
+    local t, px = {}, S.Mult()
+    for i = 1, 4 do t[i] = frame:CreateTexture(nil, "OVERLAY"); Crisp(t[i]) end
+    t[1]:SetPoint("TOPLEFT"); t[1]:SetPoint("TOPRIGHT"); t[1]:SetHeight(px)
+    t[2]:SetPoint("BOTTOMLEFT"); t[2]:SetPoint("BOTTOMRIGHT"); t[2]:SetHeight(px)
+    t[3]:SetPoint("TOPLEFT"); t[3]:SetPoint("BOTTOMLEFT"); t[3]:SetWidth(px)
+    t[4]:SetPoint("TOPRIGHT"); t[4]:SetPoint("BOTTOMRIGHT"); t[4]:SetWidth(px)
+    frame.rlBorder = t
+    S.SetBorder(frame, S.border)
+end
+
+-- Square icon button: dark backing, cropped icon inset by 1px, hover highlight, text slots
+function S.IconButton(name, parent, template, size)
+    local b = CreateFrame("Button", name, parent, template)
+    b:SetSize(size or 32, size or 32)
+    local bg = b:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(unpack(S.backdrop))
+    local px = S.Mult()
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    Crisp(b.icon)
+    b.icon:SetPoint("TOPLEFT", px, -px)
+    b.icon:SetPoint("BOTTOMRIGHT", -px, px)
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    S.Border(b)
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetPoint("TOPLEFT", px, -px)
+    hl:SetPoint("BOTTOMRIGHT", -px, px)
+    hl:SetColorTexture(1, 1, 1, 0.15)
+    b.count = b:CreateFontString(nil, "OVERLAY")
+    S.Font(b.count, 11)
+    b.count:SetPoint("BOTTOMRIGHT", -1, 2)
+    b.label = b.count -- older code uses .label
+    b.timer = b:CreateFontString(nil, "OVERLAY")
+    S.Font(b.timer, 11)
+    b.timer:SetPoint("TOP", b, "BOTTOM", 0, -2)
+    -- Old glow field kept for compatibility; we show state through the border instead
+    b.glow = { Show = function() end, Hide = function() end }
+    return b
+end
+
+-- Flat status bar
+function S.StatusBar(parent, height)
+    local holder = CreateFrame("Frame", nil, parent)
+    holder:SetHeight(height or 12)
+    S.Panel(holder)
+    local bar = CreateFrame("StatusBar", nil, holder)
+    local px = S.Mult()
+    bar:SetPoint("TOPLEFT", px, -px)
+    bar:SetPoint("BOTTOMRIGHT", -px, px)
+    bar:SetStatusBarTexture(WHITE)
+    bar:SetStatusBarColor(unpack(S.accent))
+    bar:SetMinMaxValues(0, 1)
+    holder.bar = bar
+    holder.text = bar:CreateFontString(nil, "OVERLAY")
+    S.Font(holder.text, 10)
+    holder.text:SetPoint("CENTER")
+    return holder
+end
+
+-- Flat text button
+function S.Button(parent, text, width, height, onClick)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(width or 100, height or 20)
+    S.Panel(b)
+    b.text = b:CreateFontString(nil, "OVERLAY")
+    S.Font(b.text, 11)
+    b.text:SetPoint("CENTER")
+    b.text:SetText(text)
+    b.text:SetTextColor(unpack(S.accent))
+    b:SetScript("OnEnter", function(self) S.SetBorder(self, S.accent) end)
+    b:SetScript("OnLeave", function(self) S.SetBorder(self, S.border); GameTooltip_Hide() end)
+    if onClick then b:SetScript("OnClick", onClick) end
+    return b
+end
+
+function S.Title(parent, text)
+    local fs = parent:CreateFontString(nil, "OVERLAY")
+    S.Font(fs, 12)
+    fs:SetTextColor(unpack(S.accent))
+    fs:SetText(text)
+    return fs
+end
+
+-- Use the UI pack's font if one is loaded, so text matches the rest of the screen
+ns.On("PLAYER_LOGIN", function()
+    if IsAddOnLoadedSafe("ElvUI") and ElvUI and ElvUI[1] and ElvUI[1].media then
+        ns.uiFont = ElvUI[1].media.normFont
+    elseif IsAddOnLoadedSafe("Tukui") and Tukui and Tukui[2] and Tukui[2].Medias then
+        ns.uiFont = Tukui[2].Medias.Font
+    end
+end)

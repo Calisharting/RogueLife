@@ -39,7 +39,7 @@ local CHAR_SEEDS = {
     },
 }
 
-local ACCOUNT_DEFAULTS = { areas = {}, locations = {} }
+local ACCOUNT_DEFAULTS = { areas = {}, locations = {}, lockboxes = {} }
 
 local function ApplyDefaults(dst, src)
     for k, v in pairs(src) do
@@ -462,6 +462,7 @@ local function ShowHelp()
     print("  /rl test              run the town check now")
     print("  /rl add <item> <n>    track an extra item")
     print("  /rl here              count where I'm standing as a safe area")
+    print("  /rl swap              swap main hand and off hand weapons")
     print("  /rl minimap           show or hide the minimap button")
     print("  /rl debug             show what the game reports about your weapons")
     print("  Key bindings: Esc > Options > Keybindings > AddOns > Rogue Life")
@@ -520,6 +521,8 @@ SlashCmdList["ROGUELIFE"] = function(input)
         if ns.RefreshOptions then ns.RefreshOptions() end
     elseif cmd == "debug" then
         ns.DebugWeapons()
+    elseif cmd == "swap" then
+        ns.SwapWeapons()
     else
         ShowHelp()
     end

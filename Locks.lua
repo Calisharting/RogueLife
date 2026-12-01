@@ -61,18 +61,27 @@ local function PickLockName()
     return ns.SpellName(ns.SPELL_PICK_LOCK) or "Pick Lock"
 end
 
-local function FindBagLockbox(skill)
+-- Lockboxes you can pick now, and boxes you've already picked that are waiting to be opened
+local function ScanBagLockboxes(skill)
+    local pick, open = {}, {}
+    local known = ns.acct.lockboxes
     for bag = 0, ns.LAST_BAG do
         for slot = 1, C_Container.GetContainerNumSlots(bag) do
             local info = C_Container.GetContainerItemInfo(bag, slot)
             if info and info.itemID and C_TooltipInfo and C_TooltipInfo.GetBagItem then
                 local locked, required = LockInfo(C_TooltipInfo.GetBagItem(bag, slot))
-                if locked and (not skill or not required or required <= skill) then
-                    return bag, slot, info.itemID
+                if locked then
+                    known[info.itemID] = true
+                    if not skill or not required or required <= skill then
+                        table.insert(pick, { bag = bag, slot = slot, itemID = info.itemID })
+                    end
+                elseif known[info.itemID] then
+                    table.insert(open, { bag = bag, slot = slot, itemID = info.itemID })
                 end
             end
         end
     end
+    return pick, open
 end
 
 function ns.UpdateLockButton()
@@ -89,20 +98,29 @@ function ns.UpdateLockButton()
         b.mode = "trade"
         b:SetAttribute("macrotext", ("/cast %s\n/click TradeRecipientItem%dItemButton"):format(PickLockName(), TRADE_SLOT))
         b.icon:SetTexture(GetTradeTargetItemInfo and select(2, GetTradeTargetItemInfo(TRADE_SLOT)) or 136058)
-        b.label:SetText("Trade")
-        b.glow:Show()
+        b.label:SetText("")
+        ns.Style.SetBorder(b, ns.Style.accent)
         b:Show()
         return
     end
 
-    local bag, slot, itemID = FindBagLockbox(skill)
-    if bag then
-        b.mode = "bag"
-        b.itemID = itemID
-        b:SetAttribute("macrotext", ("/cast %s\n/use %d %d"):format(PickLockName(), bag, slot))
-        b.icon:SetTexture(ns.ItemIcon(itemID))
-        b.label:SetText("")
-        b.glow:Show()
+    local pick, open = ScanBagLockboxes(skill)
+    if #open > 0 then
+        -- Picked boxes first: one click opens them
+        local box = open[1]
+        b.mode, b.itemID, b.pending = "open", box.itemID, #open
+        b:SetAttribute("macrotext", ("/use %d %d"):format(box.bag, box.slot))
+        b.icon:SetTexture(ns.ItemIcon(box.itemID))
+        b.label:SetText(#open)
+        ns.Style.SetBorder(b, ns.Style.good)
+        b:Show()
+    elseif #pick > 0 then
+        local box = pick[1]
+        b.mode, b.itemID, b.pending = "bag", box.itemID, #pick
+        b:SetAttribute("macrotext", ("/cast %s\n/use %d %d"):format(PickLockName(), box.bag, box.slot))
+        b.icon:SetTexture(ns.ItemIcon(box.itemID))
+        b.label:SetText(#pick)
+        ns.Style.SetBorder(b, ns.Style.accent)
         b:Show()
     else
         b:SetAttribute("macrotext", "")
@@ -142,7 +160,7 @@ local function RestoreLockButtonPosition()
     if saved then
         lockButton:SetPoint(saved[1], UIParent, saved[2], saved[3], saved[4])
     else
-        lockButton:SetPoint("CENTER", UIParent, "CENTER", -180, -160)
+        lockButton:SetPoint("LEFT", RogueLifeBar, "RIGHT", 6, 7)
     end
 end
 
@@ -233,9 +251,12 @@ end
 ------------------------------------------------------------
 local win
 local function MakeLocksWindow()
-    win = CreateFrame("Frame", "RogueLifeLocksFrame", UIParent, "BasicFrameTemplateWithInset")
-    win:SetSize(420, 420)
+    local S = ns.Style
+    win = CreateFrame("Frame", "RogueLifeLocksFrame", UIParent)
+    S.Panel(win, true)
+    win:SetSize(380, 400)
     win:SetPoint("CENTER")
+    win:SetFrameStrata("HIGH")
     win:SetMovable(true)
     win:EnableMouse(true)
     win:RegisterForDrag("LeftButton")
@@ -245,44 +266,44 @@ local function MakeLocksWindow()
     win:Hide()
     tinsert(UISpecialFrames, "RogueLifeLocksFrame") -- close with Escape
 
-    local title = win.TitleText or win:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    if not win.TitleText then title:SetPoint("TOP", 0, -5) end
-    title:SetText("Rogue Life: Lockpicking")
+    local title = S.Title(win, "Lockpicking")
+    title:SetPoint("TOPLEFT", 10, -9)
+    local close = S.Button(win, "x", 18, 18, function() win:Hide() end)
+    close:SetPoint("TOPRIGHT", -6, -6)
 
-    win.skill = win:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    win.skill:SetPoint("TOPLEFT", 16, -36)
+    win.skillBar = S.StatusBar(win, 16)
+    win.skillBar:SetPoint("TOPLEFT", 10, -30)
+    win.skillBar:SetPoint("TOPRIGHT", -10, -30)
 
-    win.stats = win:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    win.stats:SetPoint("TOPLEFT", win.skill, "BOTTOMLEFT", 0, -6)
+    win.stats = win:CreateFontString(nil, "OVERLAY")
+    S.Font(win.stats, 11)
+    win.stats:SetPoint("TOPLEFT", win.skillBar, "BOTTOMLEFT", 0, -8)
+    win.stats:SetTextColor(0.8, 0.8, 0.8)
 
-    local advert = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
-    advert:SetSize(150, 24)
-    advert:SetPoint("TOPRIGHT", -14, -34)
-    advert:SetText("Advertise in chat")
-    advert:SetScript("OnClick", ns.Advertise)
-    advert:SetScript("OnEnter", function(self)
+    local advert = S.Button(win, "Advertise", 90, 20, ns.Advertise)
+    advert:SetPoint("TOPRIGHT", win.skillBar, "BOTTOMRIGHT", 0, -4)
+    advert:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("Advertise your lockpicking")
+        GameTooltip:AddLine("Advertise your lockpicking", unpack(S.accent))
         local msg = ns.db.locks.advert:gsub("%%skill%%", tostring(ns.LockSkill() or ""))
         GameTooltip:AddLine(msg, 1, 1, 1, true)
-        GameTooltip:AddLine(("Sends to channel %d. Change the message in the options."):format(ns.db.locks.channel), 0.6, 0.6, 0.6, true)
+        GameTooltip:AddLine(("Sends to channel %d."):format(ns.db.locks.channel), 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
     end)
-    advert:SetScript("OnLeave", GameTooltip_Hide)
 
-    local header = win:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    local header = S.Title(win, "Where to level it")
     header:SetPoint("TOPLEFT", win.stats, "BOTTOMLEFT", 0, -16)
-    header:SetText("Where to level it")
 
     local scroll = CreateFrame("ScrollFrame", nil, win, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -8)
-    scroll:SetPoint("BOTTOMRIGHT", -32, 14)
+    scroll:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -6)
+    scroll:SetPoint("BOTTOMRIGHT", -28, 10)
     local content = CreateFrame("Frame", nil, scroll)
-    content:SetSize(360, 600)
+    content:SetSize(330, 600)
     scroll:SetScrollChild(content)
-    win.route = content:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    win.route = content:CreateFontString(nil, "OVERLAY")
+    S.Font(win.route, 11, "")
     win.route:SetPoint("TOPLEFT")
-    win.route:SetWidth(355)
+    win.route:SetWidth(330)
     win.route:SetJustifyH("LEFT")
     win.route:SetSpacing(2)
     win.content = content
@@ -292,26 +313,32 @@ function ns.RefreshLocks()
     if not win or not win:IsShown() then return end
     local skill = ns.LockSkill()
     local cap = ns.LockCap()
+    local bar = win.skillBar
+    bar.bar:SetMinMaxValues(0, 300)
+    bar.bar:SetValue(skill or 0)
     if skill then
-        win.skill:SetText(("Lockpicking %d / %d"):format(skill, cap))
+        bar.text:SetText(("%d / %d   (cap %d at your level)"):format(skill, 300, cap))
     else
-        win.skill:SetText(("Lockpicking cap at your level: %d"):format(cap))
+        bar.text:SetText(("Cap at your level: %d"):format(cap))
     end
     local locks = ns.db.locks
-    win.stats:SetText(("Lockboxes opened for others: %d    Tips: %s"):format(locks.jobs,
+    win.stats:SetText(("Jobs %d    Tips %s"):format(locks.jobs,
         locks.tips > 0 and GetCoinTextureString(locks.tips) or "none yet"))
 
     local lines = {}
     if skill and skill >= cap and skill < 300 then
-        table.insert(lines, ("|cffff8800You're at your cap. Level up to raise it by 5 per level.|r\n"))
+        table.insert(lines, "|cffff9900At your cap. It rises by 5 each level.|r\n")
     end
     local current = {}
     for _, r in ipairs(ns.LockSpots(skill)) do current[r] = true end
     for _, r in ipairs(ns.LockRoute) do
-        local colour = current[r] and "|cff33ff33" or ((skill and skill >= r.to) and "|cff777777" or "|cffffffff")
-        table.insert(lines, ("%s%d-%d  %s: %s|r\n|cffbbbbbb%s|r\n"):format(colour, r.from, r.to, r.zone, r.spot, r.what))
+        local head
+        if current[r] then head = "|cfffff569"
+        elseif skill and skill >= r.to then head = "|cff555555"
+        else head = "|cffcccccc" end
+        table.insert(lines, ("%s%d-%d  %s, %s|r\n|cff888888%s|r\n"):format(head, r.from, r.to, r.zone, r.spot, r.what))
     end
-    table.insert(lines, "|cffbbbbbbTip: Pick Pocket humanoids along the way for extra junkboxes.|r")
+    table.insert(lines, "|cff888888Pick Pocket humanoids along the way for extra junkboxes.|r")
     win.route:SetText(table.concat(lines, "\n"))
     win.content:SetHeight(win.route:GetStringHeight() + 10)
 end
@@ -325,14 +352,17 @@ end
 -- Set up
 ------------------------------------------------------------
 ns.On("ADDON_READY", function()
-    lockButton = ns.MakeActionButton("RogueLifeLockButton", { "CENTER", UIParent, "CENTER", -180, -160 })
+    ns.acct.lockboxes = ns.acct.lockboxes or {}
+    lockButton = ns.MakeActionButton("RogueLifeLockButton", { "LEFT", RogueLifeBar, "RIGHT", 6, 7 })
     lockButton:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("Rogue Life: Pick Lock")
+        GameTooltip:AddLine("Pick Lock", unpack(ns.Style.accent))
         if self.mode == "trade" then
             GameTooltip:AddLine("Click to pick the lockbox in the trade window.", 0.4, 1, 0.4, true)
         elseif self.mode == "bag" then
-            GameTooltip:AddLine(("Click to pick %s in your bags."):format(ns.ItemName(self.itemID)), 0.4, 1, 0.4, true)
+            GameTooltip:AddLine(("Click to pick %s (%d to pick)."):format(ns.ItemName(self.itemID), self.pending or 1), 0.4, 1, 0.4, true)
+        elseif self.mode == "open" then
+            GameTooltip:AddLine(("Click to open %s (%d picked and ready)."):format(ns.ItemName(self.itemID), self.pending or 1), 0.4, 1, 0.4, true)
         end
         GameTooltip:AddLine("Shift-drag to move. Bind a key under Keybindings > AddOns.", 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
