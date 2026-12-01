@@ -2,7 +2,7 @@
 
 ## 0.7.0
 - The "apply next" key puts both poisons on first, then stones.
-- Stock strip under the bar: your set's poisons and stones, powders and extra items, with counts. Red when you're below your minimum.
+- "In your bags" overview on the Supplies tab: your set's poisons and stones, powders and extra items, with counts against your minimums. Red when you're short.
 - "Running low" message in chat as soon as anything drops below your minimum, not just when you reach town.
 
 ## 0.6.0

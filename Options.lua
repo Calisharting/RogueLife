@@ -249,6 +249,65 @@ end
 local function BuildSuppliesPage()
     local p = Page("supplies")
     local db = ns.db
+
+    -- Overview of what you're carrying
+    Heading(p, "In your bags")
+    local grid = CreateFrame("Frame", nil, p)
+    grid:SetPoint("TOPLEFT", 0, p.y)
+    grid:SetSize(520, 64)
+    local cells = {}
+    local CELL_W, ICON = 104, 26
+    local function Cell(i)
+        local c = cells[i]
+        if c then return c end
+        c = CreateFrame("Frame", nil, grid)
+        c:SetSize(CELL_W - 4, ICON)
+        c.icon = S.IconButton(nil, c, nil, ICON)
+        c.icon:SetPoint("LEFT")
+        c.count = S.Label(c, "", 12)
+        c.count:SetPoint("TOPLEFT", c.icon, "TOPRIGHT", 6, -1)
+        c.name = S.Label(c, "", 9)
+        c.name:SetPoint("BOTTOMLEFT", c.icon, "BOTTOMRIGHT", 6, 1)
+        c.name:SetWidth(CELL_W - ICON - 10)
+        c.name:SetWordWrap(false)
+        c.name:SetTextColor(0.55, 0.55, 0.55)
+        c.icon:SetScript("OnEnter", function(self)
+            local e = c.entry
+            if not e then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(e.name, unpack(S.accent))
+            GameTooltip:AddLine(("You have %d. You want at least %d."):format(e.have, e.want), 1, 1, 1)
+            if e.have < e.want then GameTooltip:AddLine("Pick some up next time you're at a vendor.", 1, 0.6, 0) end
+            GameTooltip:Show()
+        end)
+        c.icon:SetScript("OnLeave", GameTooltip_Hide)
+        cells[i] = c
+        return c
+    end
+    local empty = S.Label(grid, "Nothing to track yet. Choose poisons on the Poisons tab, or add extra items below.", 10)
+    empty:SetPoint("TOPLEFT", 2, -2)
+    empty:SetTextColor(0.5, 0.5, 0.5)
+    OnRefresh(function()
+        local list = ns.TrackedSupplies()
+        for i, e in ipairs(list) do
+            local c = Cell(i)
+            c.entry = e
+            c.icon.icon:SetTexture(e.icon)
+            c.icon.icon:SetDesaturated(e.have == 0)
+            local short = e.have < e.want
+            S.SetBorder(c.icon, short and S.bad or S.border)
+            c.count:SetText(("%d|cff777777/%d|r"):format(e.have, e.want))
+            c.count:SetTextColor(short and 1 or 0.9, short and 0.4 or 0.9, short and 0.4 or 0.9)
+            c.name:SetText(e.name)
+            c:ClearAllPoints()
+            c:SetPoint("TOPLEFT", ((i - 1) % 5) * CELL_W, -math.floor((i - 1) / 5) * (ICON + 6))
+            c:Show()
+        end
+        for i = #list + 1, #cells do cells[i]:Hide() end
+        empty:SetShown(#list == 0)
+    end)
+    p.y = p.y - 70
+
     Heading(p, "Keep stocked")
     NumberRow(p, "Each poison in the set you're using, at least", function() return db.stock.poison end, function(n) db.stock.poison = n end)
     NumberRow(p, "Each stone in the set you're using, at least", function() return db.stock.stone end, function(n) db.stock.stone = n end)
@@ -340,7 +399,6 @@ local function BuildBarPage()
     CheckRow(p, "Show the weapon bar", function() return db.bar.show end, function(v) db.bar.show = v end)
     CheckRow(p, "Fade it while everything's fine", function() return db.bar.fade end, function(v) db.bar.fade = v end)
     CheckRow(p, "Stack it vertically", function() return db.bar.vertical end, function(v) db.bar.vertical = v; ns.LayoutBar() end)
-    CheckRow(p, "Show my poisons, stones and powders under the bar", function() return db.bar.supplies end, function(v) db.bar.supplies = v end)
     NumberRow(p, "Size (%)", function() return math.floor((db.bar.scale or 1) * 100 + 0.5) end,
         function(n) ns.SetBarScale(math.min(math.max(n, 50), 200) / 100) end)
     local unlock = S.Button(p, "Unlock to move", 120, 20, function() ns.SetUnlocked(not ns.IsUnlocked()); ns.RefreshOptions() end)
@@ -473,7 +531,7 @@ end
 local function BuildWindow()
     win = CreateFrame("Frame", "RogueLifeConfig", UIParent)
     S.Panel(win, true)
-    win:SetSize(560, 520)
+    win:SetSize(560, 590)
     win:SetPoint("CENTER")
     win:SetFrameStrata("HIGH")
     win:SetMovable(true)
