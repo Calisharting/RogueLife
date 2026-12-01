@@ -25,6 +25,32 @@ local function AuraPoisons()
     return found
 end
 
+-- Reads the time left from a tooltip line like "Sharpened (+2 Damage) (28 min)", in the client's language.
+-- Uses the game's own format strings, so "min", "sec" and "hour" are matched in any language.
+local TIME_PATTERNS
+local function TimeFromLine(text)
+    if not text then return nil end
+    if not TIME_PATTERNS then
+        TIME_PATTERNS = {}
+        local function add(fmt, english, mult)
+            fmt = fmt or english
+            -- keep only the "(%d unit)" tail and turn it into a pattern
+            local tail = fmt:match("(%(%%d[^%)]*%))%s*$") or english:match("(%(%%d[^%)]*%))%s*$")
+            tail = tail:gsub("|4([^:;]*)[^;]*;", "%1\001")          -- "|4hour:hours;" -> "hour" + any ending
+            tail = tail:gsub("([%(%)%.%-%+%[%]])", "%%%1"):gsub("%%d", "(%%d+)"):gsub("\001", "%%a*")
+            table.insert(TIME_PATTERNS, { pat = tail .. "%s*$", mult = mult })
+        end
+        add(ITEM_ENCHANT_TIME_LEFT_HOURS, "%s (%d hour)", 60)
+        add(ITEM_ENCHANT_TIME_LEFT_MIN, "%s (%d min)", 1)
+        add(ITEM_ENCHANT_TIME_LEFT_SEC, "%s (%d sec)", 1 / 60)
+    end
+    for _, p in ipairs(TIME_PATTERNS) do
+        local n = text:match(p.pat)
+        if n then return tonumber(n) * p.mult end
+    end
+end
+ns.TimeFromLine = TimeFromLine
+
 function ns.ScanHand(slot)
     local itemID = GetInventoryItemID("player", slot)
     if not itemID then return nil end
@@ -47,11 +73,15 @@ function ns.ScanHand(slot)
         for _, line in ipairs(data.lines) do
             local text = line.leftText
             local fam = ns.TextHasPoison(text)
-            if fam then res.poison = fam end
+            if fam then res.poison = fam; res.poisonMinutes = TimeFromLine(text) end
             local stone = ns.TextHasStone(text)
-            if stone then res.stone = stone end
+            if stone then res.stone = stone; res.stoneMinutes = TimeFromLine(text) end
         end
     end
+    -- The game reports one timer per weapon. With a poison and a stone both on, use each
+    -- one's own time from the tooltip; with just a poison, the game's timer is more precise.
+    if res.poison and res.stone and res.poisonMinutes then res.minutes = res.poisonMinutes end
+    if res.stone and not res.poison and not res.stoneMinutes then res.stoneMinutes = res.minutes end
     if has and not res.poison and not res.stone then res.unknownEnchant = true end
     return res
 end
@@ -84,6 +114,9 @@ function ns.WeaponNeeds()
             local stoneFam = want.stone ~= "none" and ns.Family(want.stone)
             if stoneFam and not scan.stone and not scan.unknownEnchant then
                 table.insert(needs, { hand = hand, kind = "stone", fam = stoneFam, reason = "no " .. stoneFam.displayName:lower() })
+            elseif stoneFam and scan.stone and scan.stoneMinutes and scan.stoneMinutes < db.weapons.minMinutes then
+                table.insert(needs, { hand = hand, kind = "stone", fam = stoneFam, low = true,
+                    reason = ("%s, %d min left"):format(scan.stone.displayName, math.floor(scan.stoneMinutes)) })
             end
         end
     end
@@ -108,7 +141,9 @@ function ns.WeaponStatusLines()
         else
             local parts = {}
             if scan.poison then table.insert(parts, scan.poison.displayName) end
-            if scan.stone then table.insert(parts, scan.stone.displayName) end
+            if scan.stone then
+                table.insert(parts, scan.stone.displayName .. (scan.stoneMinutes and (" (%d min)"):format(math.floor(scan.stoneMinutes)) or ""))
+            end
             if scan.unknownEnchant then table.insert(parts, "something applied") end
             local extra = ""
             if scan.minutes then extra = (" (%d min"):format(math.floor(scan.minutes)) .. ((scan.charges and scan.charges > 0) and (", %d charges)"):format(scan.charges) or ")") end
@@ -233,6 +268,17 @@ end
 local fullLength = {}
 local preview -- test preview state, or nil
 
+local function SetStoneTime(b, minutes, low)
+    if not b.stoneTime then return end
+    if minutes then
+        b.stoneTime:SetText(FormatTime(minutes))
+        if low then b.stoneTime:SetTextColor(unpack(S.low)) else b.stoneTime:SetTextColor(0.7, 0.8, 0.9) end
+        b.stoneTime:Show()
+    else
+        b.stoneTime:Hide()
+    end
+end
+
 local function SetState(b, state, minutes, charges, hasPoison)
     b.timer:SetText(hasPoison and FormatTime(minutes) or "")
     b.count:SetText((charges and charges > 0) and charges or "")
@@ -274,6 +320,7 @@ local function UpdateTimers()
         for i, b in ipairs(handButtons) do
             local p = preview[i]
             SetState(b, p.state, p.minutes, p.charges, p.state ~= "missing")
+            SetStoneTime(b, p.stone, p.stone and p.stone < 5)
         end
         if bar then bar:SetAlpha(1) end
         return
@@ -286,6 +333,11 @@ local function UpdateTimers()
                 if b.hand.slot == 16 then has, exp, ch = hasMH, mhExp, mhCh else has, exp, ch = hasOH, ohExp, ohCh end
             end
             local minutes = has and exp and exp / 60000 or nil
+            local scan = b.plan.scan
+            -- With a stone on as well, the game's single timer may be the stone's: use the poison's own
+            if scan.poison and scan.stone and scan.poisonMinutes then minutes = scan.poisonMinutes end
+            local stoneMinutes = scan.stone and (scan.stoneMinutes or (not scan.poison and minutes)) or nil
+            SetStoneTime(b, stoneMinutes, stoneMinutes and stoneMinutes < ns.db.weapons.minMinutes)
             local state = b.plan.state
             if state == "ok" and b.plan.scan.poison and minutes and minutes < ns.db.weapons.minMinutes then state = "low" end
             SetState(b, state, minutes, has and ch, b.plan.scan.poison and true)
@@ -629,7 +681,7 @@ end
 function ns.PreviewLook()
     if InCombatLockdown() then ns.Print("try again out of combat."); return end
     preview = {
-        { state = "ok",      minutes = 24, charges = 71 },
+        { state = "ok",      minutes = 24, charges = 71, stone = 28 },
         { state = "missing", minutes = nil, charges = nil },
     }
     bar:Show()

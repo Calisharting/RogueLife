@@ -127,6 +127,12 @@ function S.AddWeaponArt(b)
     overlay:SetFrameLevel(cd:GetFrameLevel() + 2)
     b.count:SetParent(overlay)
 
+    -- Stone timer in the top-left corner
+    b.stoneTime = overlay:CreateFontString(nil, "OVERLAY")
+    S.Font(b.stoneTime, 9)
+    b.stoneTime:SetPoint("TOPLEFT", 2, -2)
+    b.stoneTime:Hide()
+
     b.missing = overlay:CreateFontString(nil, "OVERLAY")
     S.Font(b.missing, 9)
     b.missing:SetPoint("TOP", b, "BOTTOM", 0, -2)

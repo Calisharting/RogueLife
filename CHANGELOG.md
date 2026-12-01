@@ -1,5 +1,9 @@
 # Rogue Life
 
+## 0.7.3
+- Stone timer on each weapon icon (top-left corner), separate from the poison timer underneath. Turns amber when it's running out, and the weapon is flagged like a low poison.
+- When a poison and a stone are both on, each one's time is read separately from the weapon's tooltip.
+
 ## 0.7.0
 - The "apply next" key puts both poisons on first, then stones.
 - "In your bags" overview on the Supplies tab: your set's poisons and stones, powders and extra items, with counts against your minimums. Red when you're short.
