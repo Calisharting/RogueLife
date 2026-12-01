@@ -1,5 +1,15 @@
 # Rogue Life
 
+## 0.6.0
+- Lockpicking service: go on duty (/rl duty or the window) and Rogue Life watches chat for people asking for a rogue. It lists them, invites and greets them (optional), whispers thanks after a tip, and can leave the group after the job.
+- Polite whisper reply when someone's box needs more skill than you have. Public chat is never answered.
+- Remembers boxes people trade into your bags and reminds you to hand them back.
+- Job history with tips.
+- Rebuilt lockpicking window: requests, boxes you're holding, the route and recent jobs.
+- Map pins on every lockpicking spot (uses TomTom if installed). /rl pin pins the best spot for your skill.
+- Restock list beside any vendor: powders, extra items and poison reagents, with a Buy all button. Optional auto-buy for powders.
+- Craft to stock: open your Poisons window once and Rogue Life learns your recipes, then offers a Craft button for what you're short of.
+
 ## 0.5.0
 - New Rogue Life settings window in the same clean style, with tabs: Poisons, Supplies, Weapon bar, Lockpicking and Places. Open it with /rl or the minimap button.
 - Poisons tab: pick each hand's poison and stone by clicking its icon. Shows how many you're carrying; greyed out if you have none.

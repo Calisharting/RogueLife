@@ -30,27 +30,35 @@ ns.SKILL_POISONS = 40
 
 -- Lockpicking levelling route for WoW Forever.
 -- Sources: wow-professions.com and warcrafttavern.com Forever lockpicking guides (Nov 2026).
+-- map = uiMapID, x/y = approximate map coordinates for the map pin (from the guides' maps; may be a little off)
 ns.LockRoute = {
-    { from = 1,   to = 100, zone = "The Barrens",         spot = "Pirate ship near Ratchet",
+    { from = 1,   to = 100, zone = "The Barrens",         spot = "Pirate ship near Ratchet", map = 1413, x = 63.4, y = 49.8,
       what = "Buccaneer's Strongboxes inside the ship. The Jewel of the Southsea at the bottom spawns a dangerous mob." },
-    { from = 1,   to = 100, zone = "Redridge Mountains",  spot = "North of Lake Everstill",
+    { from = 1,   to = 100, zone = "Redridge Mountains",  spot = "North of Lake Everstill", map = 1433, x = 27.5, y = 22.5,
       what = "Practice Lockboxes. Popular with Alliance rogues." },
-    { from = 100, to = 150, zone = "Ashenvale",           spot = "Zoram Strand",
+    { from = 100, to = 150, zone = "Ashenvale",           spot = "Zoram Strand", map = 1440, x = 14.0, y = 22.0,
       what = "Waterlogged Footlockers along the shore. The ones in the water open from 110." },
-    { from = 110, to = 150, zone = "Hillsbrad Foothills", spot = "Durnholde Keep",
+    { from = 110, to = 150, zone = "Hillsbrad Foothills", spot = "Durnholde Keep", map = 1424, x = 78.5, y = 40.0,
       what = "Battered Footlockers on the upper and lower levels." },
-    { from = 110, to = 150, zone = "Wetlands",            spot = "Murloc camps north-east of Menethil Harbor",
+    { from = 110, to = 150, zone = "Wetlands",            spot = "Murloc camps north-east of Menethil Harbor", map = 1437, x = 18.0, y = 32.0,
       what = "Battered Footlockers. Handy for Alliance." },
-    { from = 150, to = 225, zone = "Badlands",            spot = "Angor Fortress",
+    { from = 150, to = 225, zone = "Badlands",            spot = "Angor Fortress", map = 1418, x = 41.5, y = 27.5,
       what = "Battered Footlockers upstairs. Dented Footlockers downstairs from 175, giving points to about 215." },
-    { from = 150, to = 200, zone = "Desolace",            spot = "Sar'theris Strand",
+    { from = 150, to = 200, zone = "Desolace",            spot = "Sar'theris Strand", map = 1443, x = 30.0, y = 77.0,
       what = "Waterlogged Footlockers underwater. Bring water breathing." },
-    { from = 225, to = 300, zone = "Searing Gorge",       spot = "The Slag Pit (cave in the middle)",
+    { from = 225, to = 300, zone = "Searing Gorge",       spot = "The Slag Pit (cave in the middle)", map = 1427, x = 41.0, y = 54.0,
       what = "Dented Footlockers. Lower ones need 200, upper ones need 225 and give points to 300." },
-    { from = 225, to = 300, zone = "Tanaris",             spot = "Lost Rigger Cove",
+    { from = 225, to = 300, zone = "Tanaris",             spot = "Lost Rigger Cove", map = 1446, x = 72.0, y = 46.5,
       what = "Dented Footlockers, if the Slag Pit is busy." },
-    { from = 265, to = 300, zone = "Eastern Plaguelands", spot = "Tyr's Hand",
+    { from = 265, to = 300, zone = "Eastern Plaguelands", spot = "Tyr's Hand", map = 1423, x = 84.0, y = 79.0,
       what = "Scarlet Footlockers. Elite mobs, so take care." },
+}
+
+-- Words that suggest someone wants a lockbox opened (lower case, matched anywhere in the message)
+ns.RequestWords = {
+    "lockpick", "lock pick", "lockbox", "lock box", "junkbox", "junk box", "pick a lock", "pick my",
+    "open my box", "open a box", "need a rogue", "need rogue", "lf rogue", "any rogue", "rogue to open",
+    "schlossknacker", "schließkassette", -- German
 }
 
 -- Towns that count as safe areas, by area ID so they work in every language

@@ -26,7 +26,17 @@ local CHAR_DEFAULTS = {
         cooldown = 60,
         jobs     = 0,
         tips     = 0,          -- copper
+        duty       = false,    -- watch chat for requests
+        autoInvite = true,     -- invite and greet when a request is spotted (only while on duty)
+        autoThank  = true,     -- whisper thanks after a tip
+        autoLeave  = false,    -- leave the group after the job
+        greet   = "Hi %name%, I can open that for you. Trade me and put the box in the bottom slot (Will not be traded).",
+        thanks  = "Thanks %name%, enjoy the loot!",
+        tooHigh = "Sorry %name%, that box needs %need% Lockpicking and I'm at %skill%.",
+        history = {},
+        holding = {},
     },
+    vendor = { show = true, autoBuyPowders = false, reagents = true },
 }
 
 -- Seeded once, never merged back in (so deleted sets and items stay deleted)
@@ -462,6 +472,8 @@ local function ShowHelp()
     print("  /rl test              run the town check now")
     print("  /rl add <item> <n>    track an extra item")
     print("  /rl here              count where I'm standing as a safe area")
+    print("  /rl duty              go on or off duty for lockpicking requests")
+    print("  /rl pin               pin the best lockpicking spot on your map")
     print("  /rl unlock / lock      move and resize the bar (scroll to resize)")
     print("  /rl preview           show every state of the weapon bar")
     print("  /rl vertical          stack the bar vertically (/rl horizontal to undo)")
@@ -524,6 +536,10 @@ SlashCmdList["ROGUELIFE"] = function(input)
         if ns.RefreshOptions then ns.RefreshOptions() end
     elseif cmd == "debug" then
         ns.DebugWeapons()
+    elseif cmd == "duty" then
+        ns.SetDuty(not ns.db.locks.duty)
+    elseif cmd == "pin" then
+        ns.PinBestSpot()
     elseif cmd == "unlock" or cmd == "move" then
         ns.SetUnlocked(true)
     elseif cmd == "lock" then

@@ -14,5 +14,7 @@ Core.lua
 Style.lua
 Weapons.lua
 Locks.lua
+Service.lua
+Vendor.lua
 Minimap.lua
 Options.lua

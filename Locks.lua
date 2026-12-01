@@ -49,6 +49,8 @@ local function LockInfo(data)
     return locked, required
 end
 
+ns.LockInfo = LockInfo
+
 ------------------------------------------------------------
 -- Pick Lock button: trade window first, then lockboxes in your own bags
 ------------------------------------------------------------
@@ -213,14 +215,9 @@ ns.On("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, spellID)
     end
 end)
 ns.On("UI_INFO_MESSAGE", function(_, message)
-    if message == ERR_TRADE_COMPLETE and pickedInTrade then
-        local locks = ns.db.locks
-        locks.jobs = locks.jobs + 1
-        locks.tips = locks.tips + (tradeMoney or 0)
-        local tip = (tradeMoney or 0) > 0 and (" Tip: " .. GetCoinTextureString(tradeMoney) .. ".") or ""
-        ns.Print(("lockbox job done, that's %d so far.%s"):format(locks.jobs, tip))
+    if message == ERR_TRADE_COMPLETE then
+        ns.ServiceTradeComplete(pickedInTrade, tradeMoney or 0)
         pickedInTrade = false
-        if ns.RefreshLocks then ns.RefreshLocks() end
     end
 end)
 ns.On("TRADE_CLOSED", function()
@@ -253,6 +250,35 @@ ns.On("CHAT_MSG_SKILL", function()
 end)
 
 ------------------------------------------------------------
+-- Map pins
+------------------------------------------------------------
+function ns.PinSpot(r)
+    if not r or not r.map then return end
+    local title = r.zone .. ": " .. r.spot
+    if TomTom and TomTom.AddWaypoint then
+        TomTom:AddWaypoint(r.map, r.x / 100, r.y / 100, { title = title, persistent = false })
+        ns.Print("TomTom arrow set for " .. title .. ".")
+        return
+    end
+    if C_Map and C_Map.SetUserWaypoint and UiMapPoint then
+        if C_Map.CanSetUserWaypointOnMap and not C_Map.CanSetUserWaypointOnMap(r.map) then
+            ns.Print("can't place a pin on that map.")
+            return
+        end
+        C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(r.map, r.x / 100, r.y / 100))
+        if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
+        ns.Print(("map pin set: %s (about %.0f, %.0f)."):format(title, r.x, r.y))
+    else
+        ns.Print(("head to %s, around %.0f, %.0f."):format(title, r.x, r.y))
+    end
+end
+
+function ns.PinBestSpot()
+    local spots = ns.LockSpots(ns.LockSkill())
+    if spots[1] then ns.PinSpot(spots[1]) else ns.Print("no lockpicking spot for your skill.") end
+end
+
+------------------------------------------------------------
 -- Advertising
 ------------------------------------------------------------
 local lastAdvert = 0
@@ -279,11 +305,31 @@ end
 -- Lockpicking window
 ------------------------------------------------------------
 local win
+local ROW = 20
+
+local function Ago(t)
+    local mins = math.floor((GetTime() - t) / 60)
+    return mins < 1 and "now" or (mins .. "m ago")
+end
+
+-- A pool of simple rows inside a section
+local function RowPool(parent, make)
+    local pool = { rows = {} }
+    function pool:Get(i)
+        local r = self.rows[i]
+        if not r then r = make(parent); self.rows[i] = r end
+        r:Show()
+        return r
+    end
+    function pool:HideFrom(i) for j = i, #self.rows do self.rows[j]:Hide() end end
+    return pool
+end
+
 local function MakeLocksWindow()
     local S = ns.Style
     win = CreateFrame("Frame", "RogueLifeLocksFrame", UIParent)
     S.Panel(win, true)
-    win:SetSize(380, 400)
+    win:SetSize(420, 540)
     win:SetPoint("CENTER")
     win:SetFrameStrata("HIGH")
     win:SetMovable(true)
@@ -293,7 +339,7 @@ local function MakeLocksWindow()
     win:SetScript("OnDragStop", win.StopMovingOrSizing)
     win:SetClampedToScreen(true)
     win:Hide()
-    tinsert(UISpecialFrames, "RogueLifeLocksFrame") -- close with Escape
+    tinsert(UISpecialFrames, "RogueLifeLocksFrame")
 
     local title = S.Title(win, "Lockpicking")
     title:SetPoint("TOPLEFT", 10, -9)
@@ -304,72 +350,177 @@ local function MakeLocksWindow()
     win.skillBar:SetPoint("TOPLEFT", 10, -30)
     win.skillBar:SetPoint("TOPRIGHT", -10, -30)
 
-    win.stats = win:CreateFontString(nil, "OVERLAY")
-    S.Font(win.stats, 11)
+    win.stats = S.Label(win, "", 11)
     win.stats:SetPoint("TOPLEFT", win.skillBar, "BOTTOMLEFT", 0, -8)
-    win.stats:SetTextColor(0.8, 0.8, 0.8)
 
-    local advert = S.Button(win, "Advertise", 90, 20, ns.Advertise)
-    advert:SetPoint("TOPRIGHT", win.skillBar, "BOTTOMRIGHT", 0, -4)
-    advert:HookScript("OnEnter", function(self)
+    win.duty = S.Button(win, "", 90, 20, function() ns.SetDuty(not ns.db.locks.duty) end)
+    win.duty:SetPoint("TOPRIGHT", win.skillBar, "BOTTOMRIGHT", 0, -4)
+    win.duty:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("Advertise your lockpicking", unpack(S.accent))
-        local msg = ns.db.locks.advert:gsub("%%skill%%", tostring(ns.LockSkill() or ""))
-        GameTooltip:AddLine(msg, 1, 1, 1, true)
-        GameTooltip:AddLine(("Sends to channel %d."):format(ns.db.locks.channel), 0.6, 0.6, 0.6, true)
+        GameTooltip:AddLine("On duty", unpack(S.accent))
+        GameTooltip:AddLine("Watches chat for people asking for a rogue, lists them below and (if you allow it) invites and greets them.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
+    local advert = S.Button(win, "Advertise", 80, 20, ns.Advertise)
+    advert:SetPoint("RIGHT", win.duty, "LEFT", -6, 0)
 
-    local header = S.Title(win, "Where to level it")
-    header:SetPoint("TOPLEFT", win.stats, "BOTTOMLEFT", 0, -16)
-
+    -- Scrolling body
     local scroll = CreateFrame("ScrollFrame", nil, win, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -6)
+    scroll:SetPoint("TOPLEFT", 10, -82)
     scroll:SetPoint("BOTTOMRIGHT", -28, 10)
-    local content = CreateFrame("Frame", nil, scroll)
-    content:SetSize(330, 600)
-    scroll:SetScrollChild(content)
-    win.route = content:CreateFontString(nil, "OVERLAY")
-    S.Font(win.route, 11, "")
-    win.route:SetPoint("TOPLEFT")
-    win.route:SetWidth(330)
-    win.route:SetJustifyH("LEFT")
-    win.route:SetSpacing(2)
-    win.content = content
+    local body = CreateFrame("Frame", nil, scroll)
+    body:SetSize(380, 800)
+    scroll:SetScrollChild(body)
+    win.body = body
+
+    win.reqTitle = S.Title(body, "Requests")
+    win.reqEmpty = S.Label(body, "", 10)
+    win.reqPool = RowPool(body, function(parent)
+        local r = CreateFrame("Frame", nil, parent)
+        r:SetSize(380, ROW)
+        r.text = S.Label(r, "", 10)
+        r.text:SetPoint("LEFT", 2, 0)
+        r.text:SetWidth(250)
+        r.text:SetWordWrap(false)
+        r.invite = S.Button(r, "Invite", 56, 18, function() ns.Invite(r.name) end)
+        r.invite:SetPoint("RIGHT", -24, 0)
+        r.dismiss = S.Button(r, "x", 18, 18, function() ns.DismissRequest(r.name) end)
+        r.dismiss:SetPoint("RIGHT")
+        return r
+    end)
+
+    win.holdTitle = S.Title(body, "Holding for others")
+    win.holdEmpty = S.Label(body, "", 10)
+    win.holdPool = RowPool(body, function(parent)
+        local r = CreateFrame("Frame", nil, parent)
+        r:SetSize(380, ROW)
+        r.text = S.Label(r, "", 10)
+        r.text:SetPoint("LEFT", 2, 0)
+        r.done = S.Button(r, "Returned", 70, 18, function() ns.ClearHolding(r.index) end)
+        r.done:SetPoint("RIGHT")
+        return r
+    end)
+
+    win.routeTitle = S.Title(body, "Where to level it")
+    win.routePool = RowPool(body, function(parent)
+        local r = CreateFrame("Frame", nil, parent)
+        r:SetSize(380, 34)
+        r.head = S.Label(r, "", 11)
+        r.head:SetPoint("TOPLEFT", 2, -2)
+        r.head:SetWidth(330)
+        r.head:SetWordWrap(false)
+        r.what = S.Label(r, "", 10)
+        r.what:SetPoint("TOPLEFT", r.head, "BOTTOMLEFT", 0, -2)
+        r.what:SetWidth(330)
+        r.what:SetWordWrap(false)
+        r.what:SetTextColor(0.55, 0.55, 0.55)
+        r.pin = S.Button(r, "Pin", 36, 18, function() ns.PinSpot(r.route) end)
+        r.pin:SetPoint("TOPRIGHT", 0, -2)
+        r.pin:HookScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine("Put a pin on your map", unpack(S.accent))
+            GameTooltip:AddLine(r.route.what, 1, 1, 1, true)
+            GameTooltip:AddLine("Uses TomTom if you have it. The spot is approximate.", 0.6, 0.6, 0.6, true)
+            GameTooltip:Show()
+        end)
+        return r
+    end)
+
+    win.histTitle = S.Title(body, "Recent jobs")
+    win.histText = S.Label(body, "", 10)
+    win.histText:SetWidth(370)
+    win.histText:SetSpacing(2)
 end
 
 function ns.RefreshLocks()
     if not win or not win:IsShown() then return end
+    local S = ns.Style
+    local locks = ns.db.locks
     local skill = ns.LockSkill()
     local cap = ns.LockCap()
-    local bar = win.skillBar
-    bar.bar:SetMinMaxValues(0, 300)
-    bar.bar:SetValue(skill or 0)
-    if skill then
-        bar.text:SetText(("%d / %d   (cap %d at your level)"):format(skill, 300, cap))
-    else
-        bar.text:SetText(("Cap at your level: %d"):format(cap))
-    end
-    local locks = ns.db.locks
-    win.stats:SetText(("Jobs %d    Tips %s"):format(locks.jobs,
-        locks.tips > 0 and GetCoinTextureString(locks.tips) or "none yet"))
+    win.skillBar.bar:SetMinMaxValues(0, 300)
+    win.skillBar.bar:SetValue(skill or 0)
+    win.skillBar.text:SetText(skill and ("%d / 300   (cap %d at your level)"):format(skill, cap) or ("Cap at your level: %d"):format(cap))
+    win.stats:SetText(("Jobs %d    Tips %s"):format(locks.jobs, locks.tips > 0 and GetCoinTextureString(locks.tips) or "none yet"))
+    win.duty.text:SetText(locks.duty and "On duty" or "Off duty")
+    win.duty.text:SetTextColor(locks.duty and 0.4 or 0.7, locks.duty and 0.9 or 0.7, locks.duty and 0.4 or 0.7)
 
-    local lines = {}
-    if skill and skill >= cap and skill < 300 then
-        table.insert(lines, "|cffff9900At your cap. It rises by 5 each level.|r\n")
+    local body = win.body
+    local y = 0
+    local function Place(frame, h, x)
+        frame:ClearAllPoints()
+        frame:SetPoint("TOPLEFT", body, "TOPLEFT", x or 0, y)
+        y = y - h
     end
+
+    -- Requests
+    Place(win.reqTitle, 20)
+    local reqs = ns.requests
+    if #reqs == 0 then
+        win.reqEmpty:Show()
+        win.reqEmpty:SetText(locks.duty and "Watching chat. Nobody's asked yet." or "Go on duty to watch chat for requests.")
+        win.reqEmpty:SetTextColor(0.5, 0.5, 0.5)
+        Place(win.reqEmpty, 18, 2)
+    else
+        win.reqEmpty:Hide()
+    end
+    for i, r in ipairs(reqs) do
+        local row = win.reqPool:Get(i)
+        row.name = r.name
+        row.text:SetText(("|cfffff569%s|r %s  |cff777777%s|r"):format(r.name, r.text, Ago(r.time)))
+        row.invite.text:SetText(r.invited and "Invited" or "Invite")
+        Place(row, ROW + 2)
+    end
+    win.reqPool:HideFrom(#reqs + 1)
+
+    -- Holding
+    y = y - 8
+    Place(win.holdTitle, 20)
+    local holding = locks.holding
+    if #holding == 0 then
+        win.holdEmpty:Show()
+        win.holdEmpty:SetText("Nothing. Boxes people trade into your bags show up here until you hand them back.")
+        win.holdEmpty:SetTextColor(0.5, 0.5, 0.5)
+        win.holdEmpty:SetWidth(370)
+        Place(win.holdEmpty, 28, 2)
+    else
+        win.holdEmpty:Hide()
+    end
+    for i, h in ipairs(holding) do
+        local row = win.holdPool:Get(i)
+        row.index = i
+        row.text:SetText(("%dx %s for |cfffff569%s|r"):format(h.count, ns.ItemName(h.itemID), h.name))
+        Place(row, ROW + 2)
+    end
+    win.holdPool:HideFrom(#holding + 1)
+
+    -- Route
+    y = y - 8
+    Place(win.routeTitle, 20)
     local current = {}
     for _, r in ipairs(ns.LockSpots(skill)) do current[r] = true end
-    for _, r in ipairs(ns.LockRoute) do
-        local head
-        if current[r] then head = "|cfffff569"
-        elseif skill and skill >= r.to then head = "|cff555555"
-        else head = "|cffcccccc" end
-        table.insert(lines, ("%s%d-%d  %s, %s|r\n|cff888888%s|r\n"):format(head, r.from, r.to, r.zone, r.spot, r.what))
+    for i, r in ipairs(ns.LockRoute) do
+        local row = win.routePool:Get(i)
+        row.route = r
+        local colour = current[r] and "|cfffff569" or ((skill and skill >= r.to) and "|cff555555" or "|cffcccccc")
+        row.head:SetText(("%s%d-%d  %s, %s|r"):format(colour, r.from, r.to, r.zone, r.spot))
+        row.what:SetText(r.what)
+        Place(row, 36)
     end
-    table.insert(lines, "|cff888888Pick Pocket humanoids along the way for extra junkboxes.|r")
-    win.route:SetText(table.concat(lines, "\n"))
-    win.content:SetHeight(win.route:GetStringHeight() + 10)
+
+    -- History
+    y = y - 8
+    Place(win.histTitle, 20)
+    local lines = {}
+    for i = 1, math.min(#locks.history, 8) do
+        local h = locks.history[i]
+        table.insert(lines, ("%s  %d box%s%s"):format(h.name, h.boxes, h.boxes == 1 and "" or "es",
+            h.tip > 0 and ("  " .. GetCoinTextureString(h.tip)) or ""))
+    end
+    win.histText:SetText(#lines > 0 and table.concat(lines, "\n") or "No jobs yet.")
+    Place(win.histText, (win.histText:GetStringHeight() or 14) + 10, 2)
+
+    body:SetHeight(-y + 10)
 end
 
 function RogueLife_ToggleLocks()
@@ -403,6 +554,11 @@ ns.On("ADDON_READY", function()
     lockButton:SetScript("OnLeave", GameTooltip_Hide)
     lockButton:Hide()
     lastSpotKey = SpotKey(ns.LockSkill())
+end)
+
+ns.On("ADDON_READY", function()
+    ns.db.locks.history = ns.db.locks.history or {}
+    ns.db.locks.holding = ns.db.locks.holding or {}
 end)
 
 -- Key binding labels
