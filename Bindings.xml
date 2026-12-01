@@ -1,0 +1,9 @@
+<Bindings>
+    <Binding name="CLICK RogueLifeApplyButton:LeftButton" header="ROGUELIFE" category="ADDONS">
+    </Binding>
+    <Binding name="CLICK RogueLifeLockButton:LeftButton" category="ADDONS">
+    </Binding>
+    <Binding name="ROGUELIFE_TOGGLE_LOCKS" category="ADDONS">
+        RogueLife_ToggleLocks()
+    </Binding>
+</Bindings>

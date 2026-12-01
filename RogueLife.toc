@@ -1,0 +1,16 @@
+## Interface: 16001
+## Title: Rogue Life
+## Notes: Everything a WoW Forever rogue needs: poison and powder reminders, one-click poison sets, and a lockpicking service and levelling guide.
+## Author: Stephen Pearson
+## Version: @project-version@
+## X-Curse-Project-ID: 000000
+## SavedVariables: RogueLifeDB
+## SavedVariablesPerCharacter: RogueLifeCharDB
+## IconTexture: Interface\Icons\Ability_Rogue_DualWeild
+## AddonCompartmentFunc: RogueLife_OnAddonCompartmentClick
+
+Data.lua
+Core.lua
+Weapons.lua
+Locks.lua
+Options.lua
