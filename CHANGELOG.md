@@ -1,5 +1,8 @@
 # Rogue Life
 
+## 0.8.4
+- Rogues only: on any other class Rogue Life switches itself off at login (no bar, minimap button, reminders or event handling). /rl says it's for rogues.
+
 ## 0.8.3
 - Getting started: opens on your first login and walks you through the things only you can do (choose your poisons, open your Poisons window once, place the weapon bar, and optionally bind keys and try the lockpicking service). Each step ticks itself off and has a button that does it. Reopen it any time with the Setup button or /rl setup.
 

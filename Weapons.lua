@@ -767,7 +767,7 @@ end)
 -- Out of combat, warn when a weapon loses its poison or it's about to run out
 local lastWarned = ""
 C_Timer.NewTicker(15, function()
-    if not ns.db or not ns.db.enabled or not ns.db.weapons.warn then return end
+    if ns.disabled or not ns.db or not ns.db.enabled or not ns.db.weapons.warn then return end
     if InCombatLockdown() or UnitIsDeadOrGhost("player") or UnitOnTaxi("player") then return end
     QueueUpdate() -- enchant timers tick down without an event
     local problems = ns.WeaponProblems()

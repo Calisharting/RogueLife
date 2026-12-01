@@ -430,16 +430,44 @@ end
 
 function ns.ResetArea() wasSafe = ns.IsSafe() end
 
+-- Rogue Life only runs on rogues. On any other class it switches itself off completely.
+local function IsRogue()
+    local _, class = UnitClass("player")
+    return class == "ROGUE", class ~= nil
+end
+
+local function Start()
+    InitDB()
+    IndexFamilies()
+    ns.RebuildSafeNames()
+    Fire("ADDON_READY")
+end
+
+local function Disable()
+    ns.disabled = true
+    frame:UnregisterAllEvents()
+    frame:SetScript("OnEvent", nil)
+end
+
 frame:RegisterEvent("ADDON_LOADED")
 frame:SetScript("OnEvent", function(_, event, ...)
     if event == "ADDON_LOADED" then
         if ... ~= ADDON_NAME then return end
-        InitDB()
-        IndexFamilies()
-        ns.RebuildSafeNames()
-        Fire("ADDON_READY")
+        local rogue, known = IsRogue()
+        if known then
+            if rogue then Start() else Disable() end
+        else
+            -- Class not available yet: decide at login
+            frame:RegisterEvent("PLAYER_LOGIN")
+            ns.waitingForClass = true
+        end
         return
     end
+    if event == "PLAYER_LOGIN" and ns.waitingForClass then
+        ns.waitingForClass = false
+        if IsRogue() then Start() else Disable(); return end
+    end
+    if ns.disabled or not ns.db then return end
     Fire(event, ...)
 end)
 
@@ -462,6 +490,7 @@ end)
 -- Slash commands
 ------------------------------------------------------------
 function RogueLife_OnAddonCompartmentClick()
+    if ns.disabled then ns.Print("Rogue Life is only for rogues, so it's switched off on this character."); return end
     if ns.OpenOptions then ns.OpenOptions() end
 end
 
@@ -490,6 +519,10 @@ end
 SLASH_ROGUELIFE1 = "/rl"
 SLASH_ROGUELIFE2 = "/roguelife"
 SlashCmdList["ROGUELIFE"] = function(input)
+    if ns.disabled or not ns.db then
+        ns.Print("Rogue Life is only for rogues, so it's switched off on this character.")
+        return
+    end
     input = strtrim(input or "")
     local cmd, rest = input:match("^(%S*)%s*(.-)$")
     cmd = cmd:lower()

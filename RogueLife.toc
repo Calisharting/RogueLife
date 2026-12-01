@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Rogue Life
-## Notes: Everything a WoW Forever rogue needs: poison and powder reminders, one-click poison sets, and a lockpicking service and levelling guide.
+## Notes: Rogues only. Everything a WoW Forever rogue needs: poison and powder reminders, one-click poison sets, and a lockpicking service and levelling guide.
 ## Author: Stephen Pearson
 ## Version: @project-version@
 ## X-Curse-Project-ID: 000000

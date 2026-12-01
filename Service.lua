@@ -213,5 +213,6 @@ end
 
 -- Keep the request list tidy
 C_Timer.NewTicker(30, function()
+    if ns.disabled then return end
     if #ns.requests > 0 then PruneRequests(); if ns.RefreshLocks then ns.RefreshLocks() end end
 end)
