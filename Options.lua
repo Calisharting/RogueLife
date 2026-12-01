@@ -384,6 +384,8 @@ local function Build()
     Header("Alerts")
     CheckLine("Show alerts in the middle of the screen (otherwise chat only)", function() return db.raidWarning end, function(v) db.raidWarning = v end)
     CheckLine("Play a sound", function() return db.sound end, function(v) db.sound = v end)
+    CheckLine("Show the minimap button", function() return not db.minimap.hide end,
+        function(v) db.minimap.hide = not v; ns.UpdateMinimapButton() end)
     NumberLine("Minutes before repeating the same alert", function() return math.floor(db.cooldown / 60) end, function(n) db.cooldown = n * 60 end)
     local test = Button(content, "Check now", 110, function() ns.CheckTown(true) end)
     test:SetPoint("TOPLEFT", LEFT + 4, y - 2)

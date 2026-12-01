@@ -1,5 +1,8 @@
 # Rogue Life
 
+## 0.2.0
+- Minimap button: left-click for options, right-click for lockpicking, shift-click to switch poison set. Drag it around the minimap; hide it in the options or with /rl minimap.
+
 ## 0.1.0
 - First version for WoW Forever.
 - Poison, stone and powder stock reminders in towns and other safe areas.

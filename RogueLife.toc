@@ -13,4 +13,5 @@ Data.lua
 Core.lua
 Weapons.lua
 Locks.lua
+Minimap.lua
 Options.lua

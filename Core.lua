@@ -18,6 +18,7 @@ local CHAR_DEFAULTS = {
     powders     = { blinding = { enabled = true, min = 10 }, flash = { enabled = true, min = 5 } },
     weapons     = { warn = true, minMinutes = 5, minCharges = 15 },
     button      = { show = true, scale = 1 },
+    minimap     = { hide = false, angle = 200 },
     activeSet   = 1,
     locks = {
         advert   = "Rogue here, happy to open your lockboxes! Lockpicking %skill%. Trade me the box, tips welcome.",
@@ -461,6 +462,7 @@ local function ShowHelp()
     print("  /rl test              run the town check now")
     print("  /rl add <item> <n>    track an extra item")
     print("  /rl here              count where I'm standing as a safe area")
+    print("  /rl minimap           show or hide the minimap button")
     print("  /rl debug             show what the game reports about your weapons")
     print("  Key bindings: Esc > Options > Keybindings > AddOns > Rogue Life")
 end
@@ -510,6 +512,11 @@ SlashCmdList["ROGUELIFE"] = function(input)
     elseif cmd == "here" then
         local name = ns.AddCurrentSpot()
         if name then ns.Print(name .. " now counts as a safe area.") end
+        if ns.RefreshOptions then ns.RefreshOptions() end
+    elseif cmd == "minimap" then
+        ns.db.minimap.hide = not ns.db.minimap.hide
+        ns.UpdateMinimapButton()
+        ns.Print("minimap button " .. (ns.db.minimap.hide and "hidden. Type /rl minimap to bring it back." or "shown."))
         if ns.RefreshOptions then ns.RefreshOptions() end
     elseif cmd == "debug" then
         ns.DebugWeapons()
