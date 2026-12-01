@@ -128,9 +128,9 @@ function S.AddWeaponArt(b)
     b.count:SetParent(overlay)
 
     b.missing = overlay:CreateFontString(nil, "OVERLAY")
-    S.Font(b.missing, 8)
-    b.missing:SetPoint("CENTER", 0, 0)
-    b.missing:SetText("MISSING")
+    S.Font(b.missing, 9)
+    b.missing:SetPoint("TOP", b, "BOTTOM", 0, -2)
+    b.missing:SetText("missing")
     b.missing:SetTextColor(unpack(S.bad))
     b.missing:Hide()
 
@@ -183,6 +183,74 @@ function S.Button(parent, text, width, height, onClick)
     b:SetScript("OnLeave", function(self) S.SetBorder(self, S.border); GameTooltip_Hide() end)
     if onClick then b:SetScript("OnClick", onClick) end
     return b
+end
+
+-- Flat square tick box with a label; the whole row is clickable
+function S.Check(parent, label, get, set, onChange)
+    local row = CreateFrame("Button", nil, parent)
+    row:SetSize(300, 18)
+    local box = CreateFrame("Frame", nil, row)
+    box:SetSize(14, 14)
+    box:SetPoint("LEFT")
+    S.Panel(box)
+    local tick = box:CreateTexture(nil, "OVERLAY")
+    local px = S.Mult()
+    tick:SetPoint("TOPLEFT", 3 * px, -3 * px)
+    tick:SetPoint("BOTTOMRIGHT", -3 * px, 3 * px)
+    tick:SetColorTexture(unpack(S.accent))
+    local text = row:CreateFontString(nil, "OVERLAY")
+    S.Font(text, 11, "")
+    text:SetPoint("LEFT", box, "RIGHT", 8, 0)
+    text:SetText(label)
+    text:SetTextColor(0.9, 0.9, 0.9)
+    row:SetWidth(math.max((text:GetStringWidth() or 0) + 30, 40))
+    row.refresh = function() tick:SetShown(get() and true or false) end
+    row:SetScript("OnClick", function()
+        set(not get())
+        row.refresh()
+        if onChange then onChange() end
+    end)
+    row:SetScript("OnEnter", function() S.SetBorder(box, S.accent) end)
+    row:SetScript("OnLeave", function() S.SetBorder(box, S.border) end)
+    row.text = text
+    return row
+end
+
+-- Flat edit box. numeric = true for numbers only.
+function S.EditBox(parent, width, numeric, get, set, onChange)
+    local eb = CreateFrame("EditBox", nil, parent)
+    eb:SetSize(width, 20)
+    S.Panel(eb)
+    eb:SetAutoFocus(false)
+    eb:SetFontObject(ChatFontNormal)
+    S.Font(eb, 11, "")
+    eb:SetTextInsets(6, 6, 0, 0)
+    eb:SetMaxLetters(numeric and 5 or 255)
+    if numeric then eb:SetNumeric(true) end
+    local function save(self)
+        local v = numeric and tonumber(self:GetText()) or strtrim(self:GetText() or "")
+        if v and v ~= "" then set(v) end
+        self:SetText(tostring(get()))
+        self:SetCursorPosition(0)
+        if onChange then onChange() end
+    end
+    eb:SetScript("OnEnterPressed", function(self) save(self); self:ClearFocus() end)
+    eb:SetScript("OnEditFocusLost", save)
+    eb:SetScript("OnEscapePressed", function(self) self:SetText(tostring(get())); self:ClearFocus() end)
+    eb:SetScript("OnEditFocusGained", function(self) S.SetBorder(self, S.accent) end)
+    eb:HookScript("OnEditFocusLost", function(self) S.SetBorder(self, S.border) end)
+    eb.refresh = function() if not eb:HasFocus() then eb:SetText(tostring(get())); eb:SetCursorPosition(0) end end
+    return eb
+end
+
+-- Small grey label
+function S.Label(parent, text, size)
+    local fs = parent:CreateFontString(nil, "OVERLAY")
+    S.Font(fs, size or 11, "")
+    fs:SetText(text)
+    fs:SetTextColor(0.75, 0.75, 0.75)
+    fs:SetJustifyH("LEFT")
+    return fs
 end
 
 function S.Title(parent, text)

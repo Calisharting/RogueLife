@@ -220,6 +220,7 @@ local function SetState(b, state, minutes, charges, hasPoison)
     end
     if state == "missing" then
         S.SetBorder(b, S.bad); b.icon:SetDesaturated(true); b.timer:SetTextColor(unpack(S.bad))
+        b.timer:SetText("")
         b.missing:Show()
         if not b.pulse:IsPlaying() then b.pulseTex:Show(); b.pulse:Play() end
     else

@@ -1,5 +1,10 @@
 # Rogue Life
 
+## 0.5.0
+- New Rogue Life settings window in the same clean style, with tabs: Poisons, Supplies, Weapon bar, Lockpicking and Places. Open it with /rl or the minimap button.
+- Poisons tab: pick each hand's poison and stone by clicking its icon. Shows how many you're carrying; greyed out if you have none.
+- "missing" now sits under the icon so it no longer spills over the edges.
+
 ## 0.4.0
 - Weapon icons now drain with a cooldown-style sweep as the poison runs down.
 - A dry weapon shows "MISSING" with a soft red pulse.
