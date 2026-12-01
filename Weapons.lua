@@ -151,6 +151,7 @@ local bar, applyButton, flyout
 local handButtons = {}
 local pendingUpdate = false
 local SIZE, GAP = 32, 6
+local MakeMover -- defined further down
 
 local function FamilyIcon(fam, best)
     if best and best[fam.key] then return ns.ItemIcon(best[fam.key].itemID) end
@@ -195,8 +196,54 @@ local function FormatTime(minutes)
     return ("%ds"):format(math.floor(minutes * 60))
 end
 
+-- Longest time seen on each hand since the poison went on, used as the sweep's full length
+local fullLength = {}
+local preview -- test preview state, or nil
+
+local function SetState(b, state, minutes, charges, hasPoison)
+    b.timer:SetText(hasPoison and FormatTime(minutes) or "")
+    b.count:SetText((charges and charges > 0) and charges or "")
+    -- Draining sweep, like a cooldown, from the poison's full length
+    local slot = b.hand.slot
+    if hasPoison and minutes then
+        local secs = minutes * 60
+        if not fullLength[slot] or secs > fullLength[slot] + 5 then fullLength[slot] = secs end
+        local full = fullLength[slot]
+        if b.sweep and full > 0 and (not b.sweepFull or math.abs(b.sweepFull - full) > 1 or not b.sweepOn) then
+            b.sweep:SetCooldown(GetTime() - (full - secs), full)
+            b.sweepFull, b.sweepOn = full, true
+        end
+    elseif b.sweepOn then
+        fullLength[slot] = nil
+        if b.sweep then b.sweep:Clear() end
+        b.sweepOn = false
+    end
+    if state == "missing" then
+        S.SetBorder(b, S.bad); b.icon:SetDesaturated(true); b.timer:SetTextColor(unpack(S.bad))
+        b.missing:Show()
+        if not b.pulse:IsPlaying() then b.pulseTex:Show(); b.pulse:Play() end
+    else
+        b.missing:Hide()
+        if b.pulse:IsPlaying() then b.pulse:Stop(); b.pulseTex:Hide() end
+        b.icon:SetDesaturated(false)
+        if state == "low" then
+            S.SetBorder(b, S.low); b.timer:SetTextColor(unpack(S.low))
+        else
+            S.SetBorder(b, S.border); b.timer:SetTextColor(1, 1, 1)
+        end
+    end
+end
+
 local function UpdateTimers()
     local allFine = true
+    if preview then
+        for i, b in ipairs(handButtons) do
+            local p = preview[i]
+            SetState(b, p.state, p.minutes, p.charges, p.state ~= "missing")
+        end
+        if bar then bar:SetAlpha(1) end
+        return
+    end
     for _, b in ipairs(handButtons) do
         if b:IsShown() and b.plan then
             local ok, hasMH, mhExp, mhCh, _, hasOH, ohExp, ohCh = pcall(GetWeaponEnchantInfo)
@@ -205,27 +252,20 @@ local function UpdateTimers()
                 if b.hand.slot == 16 then has, exp, ch = hasMH, mhExp, mhCh else has, exp, ch = hasOH, ohExp, ohCh end
             end
             local minutes = has and exp and exp / 60000 or nil
-            b.timer:SetText(b.plan.scan.poison and FormatTime(minutes) or "")
-            b.count:SetText((has and ch and ch > 0) and ch or "")
             local state = b.plan.state
             if state == "ok" and b.plan.scan.poison and minutes and minutes < ns.db.weapons.minMinutes then state = "low" end
-            if state == "missing" then
-                S.SetBorder(b, S.bad); b.icon:SetDesaturated(true); b.timer:SetTextColor(unpack(S.bad))
-            elseif state == "low" then
-                S.SetBorder(b, S.low); b.icon:SetDesaturated(false); b.timer:SetTextColor(unpack(S.low))
-            else
-                S.SetBorder(b, S.border); b.icon:SetDesaturated(false); b.timer:SetTextColor(1, 1, 1)
-            end
+            SetState(b, state, minutes, has and ch, b.plan.scan.poison and true)
             if state ~= "ok" then allFine = false end
         end
     end
     if bar then
-        bar:SetAlpha((ns.db.bar.fade and allFine) and ns.db.bar.fadeAlpha or 1)
+        local unlocked = bar.mover and bar.mover:IsShown()
+        bar:SetAlpha((ns.db.bar.fade and allFine and not unlocked) and ns.db.bar.fadeAlpha or 1)
     end
 end
 
 local function UpdateBar()
-    if not bar then return end
+    if not bar or preview then return end
     local _, best = ns.ScanBags()
     local needs = ns.WeaponNeeds()
     local shown = 0
@@ -242,7 +282,11 @@ local function UpdateBar()
             b:Hide()
         end
     end
-    if ns.db.bar.show and shown > 0 then bar:Show() else bar:Hide() end
+    local unlocked = bar.mover and bar.mover:IsShown()
+    if unlocked then
+        for _, b in ipairs(handButtons) do b:Show() end
+        bar:Show()
+    elseif ns.db.bar.show and shown > 0 then bar:Show() else bar:Hide() end
     -- Hidden button kept for the "apply next" key binding
     local action = ns.NextApplyAction()
     applyButton:SetAttribute("macrotext", action and ("/use item:%d\n/use %d"):format(action.itemID, action.slot) or "")
@@ -294,13 +338,22 @@ local function ShowFlyout(owner)
         fb.count:SetText(ns.ItemCount(itemID))
         fb:SetAttribute("macrotext1", ("/use item:%d\n/use %d"):format(itemID, owner.hand.slot))
         fb:ClearAllPoints()
-        fb:SetPoint("BOTTOM", flyout, "BOTTOM", 0, 4 + (i - 1) * (SIZE))
+        if ns.db.bar.vertical then
+            fb:SetPoint("RIGHT", flyout, "RIGHT", -4 - (i - 1) * SIZE, 0)
+        else
+            fb:SetPoint("BOTTOM", flyout, "BOTTOM", 0, 4 + (i - 1) * SIZE)
+        end
         fb:Show()
     end
     for i = #entries + 1, #flyoutButtons do flyoutButtons[i]:Hide() end
-    flyout:SetSize(SIZE + 4, #entries * SIZE + 4)
     flyout:ClearAllPoints()
-    flyout:SetPoint("BOTTOM", owner, "TOP", 0, 4)
+    if ns.db.bar.vertical then
+        flyout:SetSize(#entries * SIZE + 4, SIZE + 4)
+        flyout:SetPoint("RIGHT", owner, "LEFT", -4, 0)
+    else
+        flyout:SetSize(SIZE + 4, #entries * SIZE + 4)
+        flyout:SetPoint("BOTTOM", owner, "TOP", 0, 4)
+    end
     flyout.owner = owner
     flyout:Show()
 end
@@ -375,6 +428,7 @@ ns.On("ADDON_READY", function()
     if cfg.fade == nil then cfg.fade = true end
     cfg.fadeAlpha = cfg.fadeAlpha or 0.5
     cfg.scale = cfg.scale or 1
+    if cfg.vertical == nil then cfg.vertical = false end
 
     bar = CreateFrame("Frame", "RogueLifeBar", UIParent)
     bar:SetSize(SIZE * 2 + GAP, SIZE + 14)
@@ -392,7 +446,7 @@ ns.On("ADDON_READY", function()
         b.hand = hand
         b:RegisterForClicks("AnyUp", "AnyDown")
         b:SetAttribute("type1", "macro")
-        b:SetPoint("TOPLEFT", (i - 1) * (SIZE + GAP), 0)
+        S.AddWeaponArt(b)
         b:RegisterForDrag("LeftButton")
         b:SetScript("OnDragStart", function()
             if IsShiftKeyDown() and not InCombatLockdown() then bar:StartMoving() end
@@ -416,7 +470,7 @@ ns.On("ADDON_READY", function()
                 GameTooltip:AddLine("Left-click: apply " .. ns.ItemName(self.plan.itemID), 0.6, 0.6, 0.6)
             end
             GameTooltip:AddLine("Right-click: choose from your bags", 0.6, 0.6, 0.6)
-            GameTooltip:AddLine("Shift-drag: move", 0.6, 0.6, 0.6)
+            GameTooltip:AddLine("Move it: /rl unlock", 0.6, 0.6, 0.6)
             if hand.slot == 16 then
                 local advice = ns.SlowWeaponAdvice()
                 if advice then GameTooltip:AddLine(advice, unpack(S.low)) end
@@ -432,6 +486,9 @@ ns.On("ADDON_READY", function()
     flyout:SetFrameStrata("DIALOG")
     flyout:Hide()
 
+    MakeMover()
+    ns.LayoutBar()
+
     applyButton = CreateFrame("Button", "RogueLifeApplyButton", UIParent, "SecureActionButtonTemplate")
     applyButton:RegisterForClicks("AnyUp", "AnyDown")
     applyButton:SetAttribute("type", "macro")
@@ -445,6 +502,113 @@ ns.On("ADDON_READY", function()
     end)
     ns.UpdateButtons()
 end)
+
+------------------------------------------------------------
+-- Layout: horizontal or vertical
+------------------------------------------------------------
+function ns.LayoutBar()
+    if not bar or InCombatLockdown() then return end
+    local vertical = ns.db.bar.vertical
+    for i, b in ipairs(handButtons) do
+        b:ClearAllPoints()
+        if vertical then
+            b:SetPoint("TOPLEFT", 0, -(i - 1) * (SIZE + GAP + 14))
+        else
+            b:SetPoint("TOPLEFT", (i - 1) * (SIZE + GAP), 0)
+        end
+    end
+    if vertical then bar:SetSize(SIZE, SIZE * 2 + GAP + 28) else bar:SetSize(SIZE * 2 + GAP, SIZE + 14) end
+end
+
+------------------------------------------------------------
+-- Unlock mode: gold move tab, drag to move, mouse wheel to resize
+------------------------------------------------------------
+function ns.SetUnlocked(unlocked)
+    if InCombatLockdown() then ns.Print("can't move frames in combat."); return end
+    if unlocked then
+        bar.mover:Show()
+        bar:EnableMouseWheel(true)
+        ns.Print("frames unlocked. Drag the gold tab to move, scroll over the bar to resize, then type /rl lock.")
+    else
+        bar.mover:Hide()
+        bar:EnableMouseWheel(false)
+        ns.Print("frames locked.")
+    end
+    if ns.SetLockButtonUnlocked then ns.SetLockButtonUnlocked(unlocked) end
+    ns.UpdateButtons()
+end
+
+function ns.IsUnlocked() return bar and bar.mover:IsShown() end
+
+MakeMover = function()
+    local m = CreateFrame("Frame", nil, bar)
+    m:SetHeight(14)
+    m:SetPoint("BOTTOMLEFT", bar, "TOPLEFT", 0, 3)
+    m:SetPoint("BOTTOMRIGHT", bar, "TOPRIGHT", 0, 3)
+    m:SetFrameStrata("DIALOG")
+    S.Panel(m)
+    local fill = m:CreateTexture(nil, "ARTWORK")
+    local px = S.Mult()
+    fill:SetPoint("TOPLEFT", px, -px)
+    fill:SetPoint("BOTTOMRIGHT", -px, px)
+    fill:SetColorTexture(S.accent[1], S.accent[2], S.accent[3], 0.85)
+    local t = m:CreateFontString(nil, "OVERLAY")
+    S.Font(t, 9)
+    t:SetPoint("CENTER")
+    t:SetText("move")
+    t:SetTextColor(0, 0, 0)
+    t:SetShadowColor(0, 0, 0, 0)
+    m:EnableMouse(true)
+    m:RegisterForDrag("LeftButton")
+    m:SetScript("OnDragStart", function() if not InCombatLockdown() then bar:StartMoving() end end)
+    m:SetScript("OnDragStop", function() bar:StopMovingOrSizing(); SaveBarPosition() end)
+    m:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Rogue Life", unpack(S.accent))
+        GameTooltip:AddLine("Drag to move. Scroll over the bar to resize.", 1, 1, 1)
+        GameTooltip:AddLine("Type /rl lock when you're done.", 0.6, 0.6, 0.6)
+        GameTooltip:Show()
+    end)
+    m:SetScript("OnLeave", GameTooltip_Hide)
+    m:Hide()
+    bar.mover = m
+    bar:SetScript("OnMouseWheel", function(_, delta)
+        if InCombatLockdown() then return end
+        local scale = math.min(math.max((ns.db.bar.scale or 1) + delta * 0.05, 0.5), 2)
+        ns.SetBarScale(scale)
+        if ns.RefreshOptions then ns.RefreshOptions() end
+    end)
+end
+
+------------------------------------------------------------
+-- Test preview: shows every state for a few seconds
+------------------------------------------------------------
+function ns.PreviewLook()
+    if InCombatLockdown() then ns.Print("try again out of combat."); return end
+    preview = {
+        { state = "ok",      minutes = 24, charges = 71 },
+        { state = "missing", minutes = nil, charges = nil },
+    }
+    bar:Show()
+    for _, b in ipairs(handButtons) do
+        b:Show()
+        local fam = ns.Family(b.hand.slot == 16 and "instant" or "deadly")
+        b.icon:SetTexture(ns.ItemIcon(fam.ids[#fam.ids]))
+    end
+    if ns.PreviewLockButton then ns.PreviewLockButton(true) end
+    UpdateTimers()
+    ns.Print("showing a preview: main hand fine, off hand missing, 3 lockboxes to pick. It'll switch to running low in a moment.")
+    C_Timer.After(4, function()
+        if preview then preview[2] = { state = "low", minutes = 3, charges = 9 }; UpdateTimers() end
+    end)
+    C_Timer.After(9, function()
+        preview = nil
+        fullLength = {}
+        for _, b in ipairs(handButtons) do if b.sweep then b.sweep:Clear() end; b.sweepOn = false end
+        if ns.PreviewLockButton then ns.PreviewLockButton(false) end
+        ns.UpdateButtons()
+    end)
+end
 
 function ns.SetBarScale(scale)
     ns.db.bar.scale = scale
@@ -484,6 +648,7 @@ ns.On("PLAYER_REGEN_ENABLED", function()
 end)
 ns.On("PLAYER_REGEN_DISABLED", function()
     if flyout then flyout:Hide() end
+    if bar and bar.mover:IsShown() then bar.mover:Hide(); bar:EnableMouseWheel(false) end
 end)
 
 -- Out of combat, warn when a weapon loses its poison or it's about to run out

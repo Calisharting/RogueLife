@@ -108,6 +108,48 @@ function S.IconButton(name, parent, template, size)
     return b
 end
 
+-- Extras for the weapon icons: draining sweep, "MISSING" label and a soft red pulse
+function S.AddWeaponArt(b)
+    local px = S.Mult()
+    local cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
+    cd:SetPoint("TOPLEFT", px, -px)
+    cd:SetPoint("BOTTOMRIGHT", -px, px)
+    if cd.SetReverse then cd:SetReverse(true) end
+    if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(true) end
+    if cd.SetDrawEdge then cd:SetDrawEdge(false) end
+    if cd.SetDrawBling then cd:SetDrawBling(false) end
+    if cd.SetSwipeColor then cd:SetSwipeColor(0, 0, 0, 0.6) end
+    b.sweep = cd
+
+    -- Keep text above the sweep
+    local overlay = CreateFrame("Frame", nil, b)
+    overlay:SetAllPoints()
+    overlay:SetFrameLevel(cd:GetFrameLevel() + 2)
+    b.count:SetParent(overlay)
+
+    b.missing = overlay:CreateFontString(nil, "OVERLAY")
+    S.Font(b.missing, 8)
+    b.missing:SetPoint("CENTER", 0, 0)
+    b.missing:SetText("MISSING")
+    b.missing:SetTextColor(unpack(S.bad))
+    b.missing:Hide()
+
+    b.pulseTex = overlay:CreateTexture(nil, "ARTWORK")
+    b.pulseTex:SetPoint("TOPLEFT", px, -px)
+    b.pulseTex:SetPoint("BOTTOMRIGHT", -px, px)
+    b.pulseTex:SetColorTexture(S.bad[1], S.bad[2], S.bad[3], 1)
+    b.pulseTex:SetAlpha(0)
+    b.pulseTex:Hide()
+    local ag = b.pulseTex:CreateAnimationGroup()
+    ag:SetLooping("BOUNCE")
+    local a = ag:CreateAnimation("Alpha")
+    a:SetFromAlpha(0)
+    a:SetToAlpha(0.3)
+    a:SetDuration(0.9)
+    if a.SetSmoothing then a:SetSmoothing("IN_OUT") end
+    b.pulse = ag
+end
+
 -- Flat status bar
 function S.StatusBar(parent, height)
     local holder = CreateFrame("Frame", nil, parent)

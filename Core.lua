@@ -462,6 +462,9 @@ local function ShowHelp()
     print("  /rl test              run the town check now")
     print("  /rl add <item> <n>    track an extra item")
     print("  /rl here              count where I'm standing as a safe area")
+    print("  /rl unlock / lock      move and resize the bar (scroll to resize)")
+    print("  /rl preview           show every state of the weapon bar")
+    print("  /rl vertical          stack the bar vertically (/rl horizontal to undo)")
     print("  /rl swap              swap main hand and off hand weapons")
     print("  /rl minimap           show or hide the minimap button")
     print("  /rl debug             show what the game reports about your weapons")
@@ -478,7 +481,7 @@ SlashCmdList["ROGUELIFE"] = function(input)
 
     if cmd == "" or cmd == "options" or cmd == "config" then
         ns.OpenOptions()
-    elseif cmd == "locks" or cmd == "lock" or cmd == "lockpicking" then
+    elseif cmd == "locks" or cmd == "lockpicking" or cmd == "lp" then
         RogueLife_ToggleLocks()
     elseif cmd == "set" then
         local n = tonumber(rest)
@@ -521,6 +524,16 @@ SlashCmdList["ROGUELIFE"] = function(input)
         if ns.RefreshOptions then ns.RefreshOptions() end
     elseif cmd == "debug" then
         ns.DebugWeapons()
+    elseif cmd == "unlock" or cmd == "move" then
+        ns.SetUnlocked(true)
+    elseif cmd == "lock" then
+        ns.SetUnlocked(false)
+    elseif cmd == "preview" then
+        ns.PreviewLook()
+    elseif cmd == "vertical" or cmd == "horizontal" then
+        ns.db.bar.vertical = (cmd == "vertical")
+        ns.LayoutBar()
+        if ns.RefreshOptions then ns.RefreshOptions() end
     elseif cmd == "swap" then
         ns.SwapWeapons()
     else

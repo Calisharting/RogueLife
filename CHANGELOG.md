@@ -1,5 +1,13 @@
 # Rogue Life
 
+## 0.4.0
+- Weapon icons now drain with a cooldown-style sweep as the poison runs down.
+- A dry weapon shows "MISSING" with a soft red pulse.
+- /rl unlock: gold move tab to drag the bar, scroll over it to resize, /rl lock when done. The Pick Lock button can be moved too.
+- /rl preview (or "Test the look" in the options) shows every state for a few seconds.
+- Bar can be stacked vertically.
+- /rl lock now locks frames; the lockpicking window is /rl locks.
+
 ## 0.3.0
 - New clean, crisp look in the style of Tukui: flat dark panels, pixel-perfect 1px borders, cropped icons. Uses Tukui's or ElvUI's own styling and font if you run them.
 - Weapon bar: one icon per hand with time left and charges. Border turns amber when running low and red when there's no poison. Fades while everything's fine.

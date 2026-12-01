@@ -378,10 +378,20 @@ local function Build()
     CheckLine("Warn me when a weapon has no poison or it's running out", function() return db.weapons.warn end, function(v) db.weapons.warn = v end)
     NumberLine("Running out means fewer minutes than", function() return db.weapons.minMinutes end, function(n) db.weapons.minMinutes = n end, LEFT + 26)
     NumberLine("or fewer charges than", function() return db.weapons.minCharges end, function(n) db.weapons.minCharges = n end, LEFT + 26)
-    CheckLine("Show the weapon bar (shift-drag an icon to move it)", function() return db.bar.show end, function(v) db.bar.show = v end)
+    CheckLine("Show the weapon bar", function() return db.bar.show end, function(v) db.bar.show = v end)
+    CheckLine("Stack it vertically", function() return db.bar.vertical end, function(v) db.bar.vertical = v; ns.LayoutBar() end, 26)
     CheckLine("Fade the weapon bar while everything's fine", function() return db.bar.fade end, function(v) db.bar.fade = v end, 26)
     NumberLine("Weapon bar size (%)", function() return math.floor((db.bar.scale or 1) * 100 + 0.5) end,
         function(n) ns.SetBarScale(math.min(math.max(n, 50), 200) / 100) end, LEFT + 26)
+    local unlockBtn = Button(content, "Unlock to move", 130, function()
+        ns.SetUnlocked(not ns.IsUnlocked())
+        ns.RefreshOptions()
+    end)
+    unlockBtn:SetPoint("TOPLEFT", LEFT + 30, y - 2)
+    OnRefresh(function() unlockBtn:SetText(ns.IsUnlocked() and "Lock in place" or "Unlock to move") end)
+    local previewBtn = Button(content, "Test the look", 120, ns.PreviewLook)
+    previewBtn:SetPoint("LEFT", unlockBtn, "RIGHT", 8, 0)
+    y = y - 30
 
     -- Alerts
     Header("Alerts")

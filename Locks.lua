@@ -84,9 +84,38 @@ local function ScanBagLockboxes(skill)
     return pick, open
 end
 
+local lockPreview = false
+
+-- In unlock mode the Pick Lock button shows and can be dragged on its own
+function ns.SetLockButtonUnlocked(unlocked)
+    if not lockButton then return end
+    lockButton.unlocked = unlocked
+    if unlocked then
+        lockButton:Show()
+        lockButton.icon:SetTexture(136058)
+        ns.Style.SetBorder(lockButton, ns.Style.accent)
+    else
+        ns.UpdateLockButton()
+    end
+end
+
+function ns.PreviewLockButton(on)
+    if not lockButton then return end
+    lockPreview = on
+    if on then
+        lockButton:Show()
+        lockButton.icon:SetTexture(ns.ItemIcon(16885))
+        lockButton.label:SetText(3)
+        ns.Style.SetBorder(lockButton, ns.Style.accent)
+    else
+        ns.UpdateLockButton()
+    end
+end
+
 function ns.UpdateLockButton()
     local b = lockButton
-    if not b or InCombatLockdown() then return end
+    if not b or InCombatLockdown() or lockPreview then return end
+    if b.unlocked then return end
     local skill = ns.LockSkill()
     b.mode = nil
     if not ns.KnowsSpell(ns.SPELL_PICK_LOCK, "Pick Lock") then
@@ -354,6 +383,9 @@ end
 ns.On("ADDON_READY", function()
     ns.acct.lockboxes = ns.acct.lockboxes or {}
     lockButton = ns.MakeActionButton("RogueLifeLockButton", { "LEFT", RogueLifeBar, "RIGHT", 6, 7 })
+    lockButton:SetScript("OnDragStart", function(self)
+        if (self.unlocked or IsShiftKeyDown()) and not InCombatLockdown() then self:StartMoving() end
+    end)
     lockButton:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Pick Lock", unpack(ns.Style.accent))
@@ -364,7 +396,8 @@ ns.On("ADDON_READY", function()
         elseif self.mode == "open" then
             GameTooltip:AddLine(("Click to open %s (%d picked and ready)."):format(ns.ItemName(self.itemID), self.pending or 1), 0.4, 1, 0.4, true)
         end
-        GameTooltip:AddLine("Shift-drag to move. Bind a key under Keybindings > AddOns.", 0.6, 0.6, 0.6, true)
+        if self.unlocked then GameTooltip:AddLine("Drag to move.", 1, 1, 1) end
+        GameTooltip:AddLine("Bind a key under Keybindings > AddOns.", 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
     end)
     lockButton:SetScript("OnLeave", GameTooltip_Hide)
