@@ -8,6 +8,8 @@ Everything a WoW Forever rogue needs in one add-on.
 - **Lockpicking service:** a Pick Lock button pops up when someone trades you a lockbox. Advertise in chat with one click, and track jobs and tips.
 - **Lockpicking guide:** shows where to level your skill next and tells you when to move on.
 
-Commands: `/rl` options, `/rl locks` lockpicking window, `/rl set <name>` switch set, `/rl status`, `/rl debug`.
+Commands: `/rl` opens the Rogue Life window, `/rl locks` lockpicking window, `/rl set <name>` switch set, `/rl status`, `/rl debug`.
 
 Releasing: push a tag such as `v0.1.0` and GitHub Actions uploads it to CurseForge.
+
+The Inter font in Media/ is licensed under the SIL Open Font License 1.1 (see Media/Inter-OFL.txt).

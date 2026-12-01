@@ -78,6 +78,14 @@ function ns.ScanHand(slot)
             if stone then res.stone = stone; res.stoneMinutes = TimeFromLine(text) end
         end
     end
+    -- Only poisons have charges, so an enchant with charges is a poison even if the tooltip
+    -- wording isn't recognised (Forever may name them differently)
+    if has and (charges or 0) > 0 and not res.poison then
+        local set = ns.ActiveSet and ns.ActiveSet()
+        local wantKey = set and set[slot == 16 and "mh" or "oh"].poison
+        res.poison = (wantKey and wantKey ~= "none" and ns.Family(wantKey)) or ns.Poisons[1]
+        res.poisonGuessed = true
+    end
     -- The game reports one timer per weapon. With a poison and a stone both on, use each
     -- one's own time from the tooltip; with just a poison, the game's timer is more precise.
     if res.poison and res.stone and res.poisonMinutes then res.minutes = res.poisonMinutes end
@@ -185,7 +193,7 @@ local S = ns.Style
 local bar, applyButton, flyout
 local handButtons = {}
 local pendingUpdate = false
-local SIZE, GAP = 32, 6
+local SIZE, GAP = 36, 5
 local MakeMover -- defined further down
 
 local function FamilyIcon(fam, best)
@@ -255,6 +263,7 @@ local function HandPlan(hand, best, needs)
     end
     local fam = scan.poison or (plan.need and plan.need.fam) or (want.poison and ns.Family(want.poison))
     plan.icon = (fam and FamilyIcon(fam, best)) or GetInventoryItemTexture("player", hand.slot)
+    if scan.poison and best[scan.poison.key] then plan.icon = ns.ItemIcon(best[scan.poison.key].itemID) end
     return plan
 end
 
@@ -298,18 +307,21 @@ local function SetState(b, state, minutes, charges, hasPoison)
         b.sweepOn = false
     end
     if state == "missing" then
-        S.SetBorder(b, S.bad); b.icon:SetDesaturated(true); b.timer:SetTextColor(unpack(S.bad))
+        S.SetBorder(b, S.bad)
+        b.icon:SetDesaturated(true)
+        b.icon:SetVertexColor(0.55, 0.55, 0.55)
         b.timer:SetText("")
-        b.missing:Show()
-        if not b.pulse:IsPlaying() then b.pulseTex:Show(); b.pulse:Play() end
+        b.count:SetText("")
+        if not b.pulse:IsPlaying() then b.pulse:Play() end
     else
-        b.missing:Hide()
-        if b.pulse:IsPlaying() then b.pulse:Stop(); b.pulseTex:Hide() end
+        if b.pulse:IsPlaying() then b.pulse:Stop() end
+        b.pulseBorder:SetAlpha(0)
         b.icon:SetDesaturated(false)
+        b.icon:SetVertexColor(1, 1, 1)
         if state == "low" then
             S.SetBorder(b, S.low); b.timer:SetTextColor(unpack(S.low))
         else
-            S.SetBorder(b, S.border); b.timer:SetTextColor(1, 1, 1)
+            S.SetBorder(b, S.border); b.timer:SetTextColor(0.93, 0.93, 0.93)
         end
     end
 end
@@ -557,7 +569,10 @@ ns.On("ADDON_READY", function()
                 GameTooltip:AddLine("Left-click: apply " .. ns.ItemName(self.plan.itemID), 0.6, 0.6, 0.6)
             end
             GameTooltip:AddLine("Right-click: choose from your bags", 0.6, 0.6, 0.6)
-            GameTooltip:AddLine("Move it: /rl unlock", 0.6, 0.6, 0.6)
+            if self.plan and self.plan.scan and self.plan.scan.poisonGuessed then
+            GameTooltip:AddLine("Poison detected from its charges.", 0.6, 0.6, 0.6)
+        end
+        GameTooltip:AddLine("Move it: /rl unlock", 0.6, 0.6, 0.6)
             if hand.slot == 16 then
                 local advice = ns.SlowWeaponAdvice()
                 if advice then GameTooltip:AddLine(advice, unpack(S.low)) end

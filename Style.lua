@@ -108,9 +108,15 @@ function S.IconButton(name, parent, template, size)
     return b
 end
 
--- Extras for the weapon icons: draining sweep, "MISSING" label and a soft red pulse
+-- Extras for the weapon icons: draining sweep, clean small text, stone timer and a soft border pulse
 function S.AddWeaponArt(b)
     local px = S.Mult()
+    -- Faint outer shadow so the icon lifts off the game world
+    local shadow = b:CreateTexture(nil, "BACKGROUND", nil, -8)
+    shadow:SetPoint("TOPLEFT", -2 * px, 2 * px)
+    shadow:SetPoint("BOTTOMRIGHT", 2 * px, -2 * px)
+    shadow:SetColorTexture(0, 0, 0, 0.45)
+
     local cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
     cd:SetPoint("TOPLEFT", px, -px)
     cd:SetPoint("BOTTOMRIGHT", -px, px)
@@ -118,40 +124,52 @@ function S.AddWeaponArt(b)
     if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(true) end
     if cd.SetDrawEdge then cd:SetDrawEdge(false) end
     if cd.SetDrawBling then cd:SetDrawBling(false) end
-    if cd.SetSwipeColor then cd:SetSwipeColor(0, 0, 0, 0.6) end
+    if cd.SetSwipeColor then cd:SetSwipeColor(0, 0, 0, 0.55) end
     b.sweep = cd
 
-    -- Keep text above the sweep
     local overlay = CreateFrame("Frame", nil, b)
     overlay:SetAllPoints()
     overlay:SetFrameLevel(cd:GetFrameLevel() + 2)
-    b.count:SetParent(overlay)
 
-    -- Stone timer in the top-left corner
+    -- Clean text in the bundled font with a soft shadow instead of a heavy outline
+    local function Clean(fs, size, weight)
+        fs:SetFont(S.FontFile and S.FontFile(weight) or STANDARD_TEXT_FONT, size, "")
+        fs:SetShadowOffset(1, -1)
+        fs:SetShadowColor(0, 0, 0, 1)
+    end
+    b.count:SetParent(overlay)
+    Clean(b.count, 10, "semi")
+    b.count:ClearAllPoints()
+    b.count:SetPoint("BOTTOMRIGHT", -2, 2)
+    Clean(b.timer, 11, "semi")
+    b.timer:ClearAllPoints()
+    b.timer:SetPoint("TOP", b, "BOTTOM", 0, -3)
+
     b.stoneTime = overlay:CreateFontString(nil, "OVERLAY")
-    S.Font(b.stoneTime, 9)
+    Clean(b.stoneTime, 9, "semi")
     b.stoneTime:SetPoint("TOPLEFT", 2, -2)
     b.stoneTime:Hide()
 
+    -- Kept so older calls don't break; nothing is drawn over the icon any more
     b.missing = overlay:CreateFontString(nil, "OVERLAY")
-    S.Font(b.missing, 9)
-    b.missing:SetPoint("TOP", b, "BOTTOM", 0, -2)
-    b.missing:SetText("missing")
-    b.missing:SetTextColor(unpack(S.bad))
     b.missing:Hide()
-
     b.pulseTex = overlay:CreateTexture(nil, "ARTWORK")
-    b.pulseTex:SetPoint("TOPLEFT", px, -px)
-    b.pulseTex:SetPoint("BOTTOMRIGHT", -px, px)
-    b.pulseTex:SetColorTexture(S.bad[1], S.bad[2], S.bad[3], 1)
-    b.pulseTex:SetAlpha(0)
     b.pulseTex:Hide()
-    local ag = b.pulseTex:CreateAnimationGroup()
+
+    -- Soft pulse on a red border, drawn just outside the icon
+    local pb = CreateFrame("Frame", nil, b)
+    pb:SetPoint("TOPLEFT", -px, px)
+    pb:SetPoint("BOTTOMRIGHT", px, -px)
+    S.Border(pb)
+    S.SetBorder(pb, S.bad)
+    pb:SetAlpha(0)
+    b.pulseBorder = pb
+    local ag = pb:CreateAnimationGroup()
     ag:SetLooping("BOUNCE")
     local a = ag:CreateAnimation("Alpha")
     a:SetFromAlpha(0)
-    a:SetToAlpha(0.3)
-    a:SetDuration(0.9)
+    a:SetToAlpha(1)
+    a:SetDuration(1.1)
     if a.SetSmoothing then a:SetSmoothing("IN_OUT") end
     b.pulse = ag
 end
@@ -191,48 +209,45 @@ function S.Button(parent, text, width, height, onClick)
     return b
 end
 
--- Flat square tick box with a label; the whole row is clickable
+-- Tick box with a label in the window style; the whole row is clickable
 function S.Check(parent, label, get, set, onChange)
     local row = CreateFrame("Button", nil, parent)
-    row:SetSize(300, 18)
+    row:SetSize(300, 20)
     local box = CreateFrame("Frame", nil, row)
-    box:SetSize(14, 14)
+    box:SetSize(16, 16)
     box:SetPoint("LEFT")
-    S.Panel(box)
+    S.Box(box, S.win.card, S.win.cardBorder)
     local tick = box:CreateTexture(nil, "OVERLAY")
-    local px = S.Mult()
-    tick:SetPoint("TOPLEFT", 3 * px, -3 * px)
-    tick:SetPoint("BOTTOMRIGHT", -3 * px, 3 * px)
+    tick:SetPoint("TOPLEFT", 3, -3)
+    tick:SetPoint("BOTTOMRIGHT", -3, 3)
     tick:SetColorTexture(unpack(S.accent))
-    local text = row:CreateFontString(nil, "OVERLAY")
-    S.Font(text, 11, "")
-    text:SetPoint("LEFT", box, "RIGHT", 8, 0)
+    local text = S.Text(row, 12, "regular")
+    text:SetPoint("LEFT", box, "RIGHT", 9, 0)
     text:SetText(label)
-    text:SetTextColor(0.9, 0.9, 0.9)
-    row:SetWidth(math.max((text:GetStringWidth() or 0) + 30, 40))
+    row:SetWidth(math.max((text:GetStringWidth() or 0) + 32, 40))
     row.refresh = function() tick:SetShown(get() and true or false) end
     row:SetScript("OnClick", function()
         set(not get())
         row.refresh()
         if onChange then onChange() end
     end)
-    row:SetScript("OnEnter", function() S.SetBorder(box, S.accent) end)
-    row:SetScript("OnLeave", function() S.SetBorder(box, S.border) end)
+    row:SetScript("OnEnter", function() box:SetBackdropBorderColor(unpack(S.accent)) end)
+    row:SetScript("OnLeave", function() box:SetBackdropBorderColor(unpack(S.win.cardBorder)) end)
     row.text = text
     return row
 end
 
--- Flat edit box. numeric = true for numbers only.
+-- Input box in the window style. numeric = true for numbers only.
 function S.EditBox(parent, width, numeric, get, set, onChange)
     local eb = CreateFrame("EditBox", nil, parent)
-    eb:SetSize(width, 20)
-    S.Panel(eb)
+    eb:SetSize(width, 24)
+    S.Box(eb, S.win.card, S.win.cardBorder)
     eb:SetAutoFocus(false)
-    eb:SetFontObject(ChatFontNormal)
-    S.Font(eb, 11, "")
-    eb:SetTextInsets(6, 6, 0, 0)
+    eb:SetFont(S.FontFile("regular"), 12, "")
+    eb:SetTextColor(unpack(S.win.text))
+    eb:SetTextInsets(8, 8, 0, 0)
     eb:SetMaxLetters(numeric and 5 or 255)
-    if numeric then eb:SetNumeric(true) end
+    if numeric then eb:SetNumeric(true); eb:SetJustifyH("CENTER") end
     local function save(self)
         local v = numeric and tonumber(self:GetText()) or strtrim(self:GetText() or "")
         if v and v ~= "" then set(v) end
@@ -241,28 +256,29 @@ function S.EditBox(parent, width, numeric, get, set, onChange)
         if onChange then onChange() end
     end
     eb:SetScript("OnEnterPressed", function(self) save(self); self:ClearFocus() end)
-    eb:SetScript("OnEditFocusLost", save)
+    eb:SetScript("OnEditFocusLost", function(self) save(self); self:SetBackdropBorderColor(unpack(S.win.cardBorder)) end)
     eb:SetScript("OnEscapePressed", function(self) self:SetText(tostring(get())); self:ClearFocus() end)
-    eb:SetScript("OnEditFocusGained", function(self) S.SetBorder(self, S.accent) end)
-    eb:HookScript("OnEditFocusLost", function(self) S.SetBorder(self, S.border) end)
+    eb:SetScript("OnEditFocusGained", function(self) self:SetBackdropBorderColor(unpack(S.accent)) end)
     eb.refresh = function() if not eb:HasFocus() then eb:SetText(tostring(get())); eb:SetCursorPosition(0) end end
     return eb
 end
 
--- Small grey label
+-- Grey label in the window font
 function S.Label(parent, text, size)
-    local fs = parent:CreateFontString(nil, "OVERLAY")
-    S.Font(fs, size or 11, "")
+    local fs = S.Text(parent, size or 12, "regular", S.win.muted)
     fs:SetText(text)
-    fs:SetTextColor(0.75, 0.75, 0.75)
-    fs:SetJustifyH("LEFT")
+    return fs
+end
+
+-- Small upper-case section heading, like "LOCKPICKING"
+function S.Section(parent, text)
+    local fs = S.Text(parent, 10, "semi", S.win.muted)
+    fs:SetText(text:upper())
     return fs
 end
 
 function S.Title(parent, text)
-    local fs = parent:CreateFontString(nil, "OVERLAY")
-    S.Font(fs, 12)
-    fs:SetTextColor(unpack(S.accent))
+    local fs = S.Text(parent, 12, "semi", S.accent)
     fs:SetText(text)
     return fs
 end
@@ -275,3 +291,280 @@ ns.On("PLAYER_LOGIN", function()
         ns.uiFont = Tukui[2].Medias.Font
     end
 end)
+
+------------------------------------------------------------
+-- Window theme: header, big numbers, filled tabs, card rows, detail panels.
+-- Windows always use this look (the weapon bar keeps the Tukui/ElvUI pass-through).
+------------------------------------------------------------
+local MEDIA = "Interface\\AddOns\\RogueLife\\Media\\"
+local CJK = { koKR = true, zhCN = true, zhTW = true }
+local function FontFile(weight)
+    if CJK[GetLocale and GetLocale() or ""] then return STANDARD_TEXT_FONT end
+    if weight == "bold" then return MEDIA .. "Inter-Bold.ttf" end
+    if weight == "semi" then return MEDIA .. "Inter-SemiBold.ttf" end
+    return MEDIA .. "Inter-Regular.ttf"
+end
+S.FontFile = FontFile
+
+S.win = {
+    bg         = { 0.075, 0.075, 0.09, 0.97 },
+    border     = { 0.22, 0.22, 0.26, 1 },
+    header     = { 0.13, 0.12, 0.09, 1 },     -- dark, warmed slightly towards rogue yellow
+    card       = { 0.12, 0.12, 0.145, 1 },
+    cardBorder = { 0.25, 0.25, 0.30, 1 },
+    text       = { 0.93, 0.93, 0.93 },
+    muted      = { 0.58, 0.58, 0.64 },
+    good       = { 0.45, 0.88, 0.72 },       -- "Suggested"
+    warn       = { 1, 0.80, 0.40 },
+    onAccent   = { 0.08, 0.07, 0.03 },       -- dark text on yellow
+}
+
+-- Text in the window font. weight: "regular", "semi" or "bold"
+function S.Text(parent, size, weight, colour)
+    local fs = parent:CreateFontString(nil, "OVERLAY")
+    fs:SetFont(FontFile(weight), size or 12, "")
+    fs:SetShadowOffset(1, -1)
+    fs:SetShadowColor(0, 0, 0, 0.6)
+    local c = colour or S.win.text
+    fs:SetTextColor(c[1], c[2], c[3])
+    fs:SetJustifyH("LEFT")
+    return fs
+end
+
+-- Plain box with its own colours (never handed to a UI pack)
+function S.Box(frame, bg, border)
+    if not frame.SetBackdrop and BackdropTemplateMixin then Mixin(frame, BackdropTemplateMixin) end
+    if frame.SetBackdrop then
+        frame:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = S.Mult() })
+        frame:SetBackdropColor(unpack(bg or S.win.bg))
+        frame:SetBackdropBorderColor(unpack(border or S.win.border))
+    end
+    return frame
+end
+
+-- Button in the window style. primary = filled yellow with dark text.
+function S.WButton(parent, text, width, height, onClick, primary)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(width or 90, height or 24)
+    S.Box(b, S.win.card, S.win.cardBorder)
+    b.text = S.Text(b, 12, "semi")
+    b.text:SetPoint("CENTER")
+    b.text:SetJustifyH("CENTER")
+    b.text:SetText(text)
+    function b:SetPrimary(on)
+        self.primary = on
+        if on then
+            self:SetBackdropColor(S.accent[1], S.accent[2], S.accent[3], 0.9)
+            self:SetBackdropBorderColor(S.accent[1], S.accent[2], S.accent[3], 1)
+            self.text:SetTextColor(unpack(S.win.onAccent))
+        else
+            self:SetBackdropColor(unpack(S.win.card))
+            self:SetBackdropBorderColor(unpack(S.win.cardBorder))
+            self.text:SetTextColor(unpack(S.win.text))
+        end
+    end
+    b:SetPrimary(primary)
+    b:SetScript("OnEnter", function(self)
+        if not self.primary then self:SetBackdropBorderColor(S.accent[1], S.accent[2], S.accent[3], 1) end
+        if self.tooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine(self.tooltip, 1, 1, 1, true)
+            GameTooltip:Show()
+        end
+    end)
+    b:SetScript("OnLeave", function(self)
+        if not self.primary then self:SetBackdropBorderColor(unpack(S.win.cardBorder)) end
+        GameTooltip_Hide()
+    end)
+    if onClick then b:SetScript("OnClick", onClick) end
+    return b
+end
+
+-- Thin progress line
+function S.ProgressLine(parent, height)
+    local track = CreateFrame("StatusBar", nil, parent)
+    track:SetHeight(height or 3)
+    local bg = track:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(1, 1, 1, 0.12)
+    track:SetStatusBarTexture(WHITE)
+    track:SetStatusBarColor(unpack(S.accent))
+    track:SetMinMaxValues(0, 1)
+    return track
+end
+
+-- Window with header (icon, small label, big title, buttons) and footer
+function S.Window(name, width, height, label, title, icon)
+    local w = CreateFrame("Frame", name, UIParent)
+    w:SetSize(width, height)
+    w:SetPoint("CENTER")
+    w:SetFrameStrata("HIGH")
+    w:SetMovable(true)
+    w:EnableMouse(true)
+    w:SetClampedToScreen(true)
+    w:RegisterForDrag("LeftButton")
+    w:SetScript("OnDragStart", w.StartMoving)
+    w:SetScript("OnDragStop", w.StopMovingOrSizing)
+    S.Box(w)
+    -- Accent line along the top edge
+    local top = w:CreateTexture(nil, "OVERLAY")
+    top:SetPoint("TOPLEFT", S.Mult(), -S.Mult())
+    top:SetPoint("TOPRIGHT", -S.Mult(), -S.Mult())
+    top:SetHeight(2)
+    top:SetColorTexture(S.accent[1], S.accent[2], S.accent[3], 0.9)
+
+    local header = CreateFrame("Frame", nil, w)
+    header:SetPoint("TOPLEFT", S.Mult(), -3)
+    header:SetPoint("TOPRIGHT", -S.Mult(), -3)
+    header:SetHeight(58)
+    local hbg = header:CreateTexture(nil, "BACKGROUND")
+    hbg:SetAllPoints()
+    hbg:SetColorTexture(unpack(S.win.header))
+    w.header = header
+
+    local ic = CreateFrame("Frame", nil, header)
+    ic:SetSize(40, 40)
+    ic:SetPoint("LEFT", 10, 0)
+    S.Box(ic, { 0, 0, 0, 1 }, S.win.cardBorder)
+    local tex = ic:CreateTexture(nil, "ARTWORK")
+    tex:SetPoint("TOPLEFT", 1, -1)
+    tex:SetPoint("BOTTOMRIGHT", -1, 1)
+    tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    tex:SetTexture(icon or "Interface\\Icons\\Ability_Rogue_DualWeild")
+
+    w.label = S.Text(header, 9, "semi", S.win.muted)
+    w.label:SetPoint("TOPLEFT", ic, "TOPRIGHT", 10, -3)
+    w.label:SetText(label)
+    w.title = S.Text(header, 18, "bold")
+    w.title:SetPoint("BOTTOMLEFT", ic, "BOTTOMRIGHT", 10, 2)
+    w.title:SetText(title)
+
+    local close = S.WButton(header, "x", 24, 24, function() w:Hide() end)
+    close:SetPoint("RIGHT", -10, 0)
+    w.headerButtons = { close }
+    function w:AddHeaderButton(text, width, fn)
+        local b = S.WButton(header, text, width, 24, fn)
+        b:SetPoint("RIGHT", self.headerButtons[#self.headerButtons], "LEFT", -6, 0)
+        table.insert(self.headerButtons, b)
+        return b
+    end
+
+    w.footer = S.Text(w, 10, "regular", S.win.muted)
+    w.footer:SetPoint("BOTTOMLEFT", 12, 8)
+    local slashes = S.Text(w, 13, "bold", S.accent)
+    slashes:SetPoint("BOTTOMRIGHT", -10, 6)
+    slashes:SetText("//")
+
+    tinsert(UISpecialFrames, name)
+    w:Hide()
+    return w
+end
+
+-- Row of tabs; the selected one is filled yellow
+function S.Tabs(parent, defs, width, onSelect)
+    local tabs = { buttons = {} }
+    local gap = 6
+    local each = math.floor((width - gap * (#defs - 1)) / #defs)
+    for i, d in ipairs(defs) do
+        local b = S.WButton(parent, d.label, each, 26, function() tabs:Select(d.key) end)
+        b.key = d.key
+        if i == 1 then b:SetPoint("TOPLEFT") else b:SetPoint("LEFT", tabs.buttons[i - 1], "RIGHT", gap, 0) end
+        tabs.buttons[i] = b
+    end
+    function tabs:Highlight(key)
+        self.current = key
+        for _, b in ipairs(self.buttons) do b:SetPrimary(b.key == key) end
+    end
+    function tabs:Select(key)
+        self:Highlight(key)
+        if onSelect then onSelect(key) end
+    end
+    return tabs
+end
+
+-- Card row: icon, bold title, grey subtitle, coloured tag on the right; selectable
+function S.CardRow(parent, width, height)
+    local c = CreateFrame("Button", nil, parent)
+    c:SetSize(width, height or 44)
+    S.Box(c, S.win.card, S.win.cardBorder)
+    local stripe = c:CreateTexture(nil, "OVERLAY")
+    stripe:SetPoint("TOPLEFT", S.Mult(), -S.Mult())
+    stripe:SetPoint("BOTTOMLEFT", S.Mult(), S.Mult())
+    stripe:SetWidth(2)
+    stripe:SetColorTexture(unpack(S.accent))
+    stripe:Hide()
+    local ic = CreateFrame("Frame", nil, c)
+    ic:SetSize(28, 28)
+    ic:SetPoint("LEFT", 10, 0)
+    S.Box(ic, { 0, 0, 0, 1 }, S.win.cardBorder)
+    c.icon = ic:CreateTexture(nil, "ARTWORK")
+    c.icon:SetPoint("TOPLEFT", 1, -1)
+    c.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+    c.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    c.title = S.Text(c, 12, "semi")
+    c.title:SetPoint("TOPLEFT", ic, "TOPRIGHT", 10, -1)
+    c.title:SetPoint("RIGHT", c, "RIGHT", -100, 0)
+    c.title:SetWordWrap(false)
+    c.sub = S.Text(c, 10, "regular", S.win.muted)
+    c.sub:SetPoint("BOTTOMLEFT", ic, "BOTTOMRIGHT", 10, 1)
+    c.sub:SetPoint("RIGHT", c, "RIGHT", -100, 0)
+    c.sub:SetWordWrap(false)
+    c.tag = S.Text(c, 10, "semi", S.win.muted)
+    c.tag:SetPoint("BOTTOMRIGHT", -10, 7)
+    c.tag:SetJustifyH("RIGHT")
+    function c:SetSelected(on)
+        self.selected = on
+        stripe:SetShown(on)
+        if on then
+            self:SetBackdropColor(S.accent[1] * 0.22, S.accent[2] * 0.2, S.accent[3] * 0.12, 1)
+            self:SetBackdropBorderColor(S.accent[1] * 0.6, S.accent[2] * 0.55, S.accent[3] * 0.3, 1)
+        else
+            self:SetBackdropColor(unpack(S.win.card))
+            self:SetBackdropBorderColor(unpack(S.win.cardBorder))
+        end
+    end
+    c:SetScript("OnEnter", function(self) if not self.selected then self:SetBackdropBorderColor(0.4, 0.4, 0.46, 1) end end)
+    c:SetScript("OnLeave", function(self) if not self.selected then self:SetBackdropBorderColor(unpack(S.win.cardBorder)) end end)
+    return c
+end
+
+-- Search box with placeholder text
+function S.SearchBox(parent, width, placeholder, onChange)
+    local eb = CreateFrame("EditBox", nil, parent)
+    eb:SetSize(width, 26)
+    S.Box(eb, S.win.card, S.win.cardBorder)
+    eb:SetAutoFocus(false)
+    eb:SetFont(FontFile("regular"), 12, "")
+    eb:SetTextColor(unpack(S.win.text))
+    eb:SetTextInsets(10, 10, 0, 0)
+    local ph = S.Text(eb, 12, "regular", S.win.muted)
+    ph:SetPoint("LEFT", 10, 0)
+    ph:SetText(placeholder or "Search...")
+    eb:SetScript("OnTextChanged", function(self)
+        ph:SetShown(self:GetText() == "")
+        if onChange then onChange(self:GetText()) end
+    end)
+    eb:SetScript("OnEscapePressed", eb.ClearFocus)
+    eb:SetScript("OnEnterPressed", eb.ClearFocus)
+    eb:SetScript("OnEditFocusGained", function(self) self:SetBackdropBorderColor(unpack(S.accent)) end)
+    eb:SetScript("OnEditFocusLost", function(self) self:SetBackdropBorderColor(unpack(S.win.cardBorder)) end)
+    return eb
+end
+
+-- Scrolling list area: returns scroll frame and its content
+function S.ScrollArea(parent)
+    local scroll = CreateFrame("ScrollFrame", nil, parent, "UIPanelScrollFrameTemplate")
+    local content = CreateFrame("Frame", nil, scroll)
+    content:SetSize(10, 10)
+    scroll:SetScrollChild(content)
+    scroll:SetScript("OnSizeChanged", function(_, w) content:SetWidth(w) end)
+    -- Thin yellow thumb instead of Blizzard's arrows look
+    local bar = scroll.ScrollBar
+    if type(bar) == "table" then
+        if bar.ScrollUpButton then bar.ScrollUpButton:SetAlpha(0) end
+        if bar.ScrollDownButton then bar.ScrollDownButton:SetAlpha(0) end
+        local thumb = bar.ThumbTexture or (bar.GetThumbTexture and bar:GetThumbTexture())
+        if thumb then thumb:SetColorTexture(S.accent[1], S.accent[2], S.accent[3], 0.8); thumb:SetWidth(3) end
+    end
+    return scroll, content
+end

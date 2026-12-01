@@ -1,5 +1,14 @@
 # Rogue Life
 
+## 0.8.0
+- One Rogue Life window with tabs: Poisons, Make, Lockpicking, Supplies and Settings. New look: header, big numbers, filled tabs, card rows and detail panels, in rogue yellow.
+- New Make tab: every poison recipe you know, with reagents you have against what's needed, how many you can make, and Make 1 / Make what I need buttons. An Open Poisons button opens your profession window when needed.
+- Lockpicking tab: your skill in big numbers with a progress line; Train (search, All/Suggested filter, detail panel with Map and Track), Requests (duty, invites, boxes you're holding, recent jobs) and My bags (locked boxes and whether you can pick them).
+- Lockpicking route now has 15 spots, including Lake Everstill, Windshear Mine, the Temple of Atal'Hakkar, the Bay of Storms and Blackrock Depths.
+- Bundled Inter font (SIL Open Font License) for crisp text without outlines. Korean and Chinese clients use the game font.
+- Weapon bar: calmer look. Poison icon instead of the weapon, small clean numbers, a soft red border pulse when a weapon has no poison, and no more "missing" text.
+- Fix: a weapon with poison charges now always counts as poisoned, even if Forever's tooltip wording isn't recognised.
+
 ## 0.7.3
 - Stone timer on each weapon icon (top-left corner), separate from the poison timer underneath. Turns amber when it's running out, and the weapon is flagged like a low poison.
 - When a poison and a stone are both on, each one's time is read separately from the weapon's tooltip.

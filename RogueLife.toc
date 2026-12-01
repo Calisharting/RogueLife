@@ -18,4 +18,4 @@ Locks.lua
 Service.lua
 Vendor.lua
 Minimap.lua
-Options.lua
+MainWindow.lua
