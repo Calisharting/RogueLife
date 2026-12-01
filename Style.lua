@@ -172,6 +172,26 @@ function S.AddWeaponArt(b)
     a:SetDuration(1.1)
     if a.SetSmoothing then a:SetSmoothing("IN_OUT") end
     b.pulse = ag
+
+    -- "Pop": a quick hop up and back down, then a short rest, repeating
+    local hop = b:CreateAnimationGroup()
+    hop:SetLooping("REPEAT")
+    local up = hop:CreateAnimation("Translation")
+    up:SetOffset(0, 6)
+    up:SetDuration(0.18)
+    up:SetOrder(1)
+    if up.SetSmoothing then up:SetSmoothing("OUT") end
+    local down = hop:CreateAnimation("Translation")
+    down:SetOffset(0, -6)
+    down:SetDuration(0.22)
+    down:SetOrder(2)
+    if down.SetSmoothing then down:SetSmoothing("IN") end
+    local rest = hop:CreateAnimation("Alpha")
+    rest:SetFromAlpha(1)
+    rest:SetToAlpha(1)
+    rest:SetDuration(1.6)
+    rest:SetOrder(3)
+    b.hop = hop
 end
 
 -- Flat status bar

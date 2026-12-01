@@ -821,6 +821,29 @@ local function BuildSettings(page)
     f:Check("Show the weapon bar", function() return db.bar.show end, function(v) db.bar.show = v end)
     f:Check("Fade it while everything's fine", function() return db.bar.fade end, function(v) db.bar.fade = v end)
     f:Check("Stack it vertically", function() return db.bar.vertical end, function(v) db.bar.vertical = v; ns.LayoutBar() end)
+    do
+        local CHOICES = { { key = "both", label = "Pulse and pop" }, { key = "pulse", label = "Pulse only" },
+                          { key = "bounce", label = "Pop only" }, { key = "off", label = "Off" } }
+        local l = S.Text(content, 12, "regular")
+        l:SetPoint("TOPLEFT", 2, f.y - 6)
+        l:SetText("When a poison is missing or running out")
+        local btn = S.WButton(content, "", 140, 24)
+        btn:SetPoint("TOPLEFT", 380, f.y)
+        local function label()
+            for _, c in ipairs(CHOICES) do if c.key == (db.bar.attention or "both") then return c.label end end
+            return CHOICES[1].label
+        end
+        btn:SetScript("OnClick", function()
+            local idx = 1
+            for i, c in ipairs(CHOICES) do if c.key == (db.bar.attention or "both") then idx = i end end
+            db.bar.attention = CHOICES[idx % #CHOICES + 1].key
+            btn.text:SetText(label())
+            ns.UpdateButtons()
+        end)
+        btn.tooltip = "Click to change how the weapon buttons get your attention."
+        table.insert(f.refresh, function() btn.text:SetText(label()) end)
+        f.y = f.y - 30
+    end
     f:Number("Size (%)", function() return math.floor((db.bar.scale or 1) * 100 + 0.5) end,
         function(n) ns.SetBarScale(math.min(math.max(n, 50), 200) / 100) end)
     f:Buttons({

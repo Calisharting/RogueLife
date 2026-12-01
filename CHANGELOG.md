@@ -1,5 +1,8 @@
 # Rogue Life
 
+## 0.8.5
+- Weapon buttons now get your attention: when a poison is missing they pop up and down and their border pulses red; when it's running out, the same in amber. Choose Pulse and pop, Pulse only, Pop only or Off in Settings.
+
 ## 0.8.4
 - Rogues only: on any other class Rogue Life switches itself off at login (no bar, minimap button, reminders or event handling). /rl says it's for rogues.
 

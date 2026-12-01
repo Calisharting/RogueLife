@@ -306,16 +306,32 @@ local function SetState(b, state, minutes, charges, hasPoison)
         if b.sweep then b.sweep:Clear() end
         b.sweepOn = false
     end
+    -- Draw attention: pulse the border and/or pop the button, red when missing, amber when running out
+    local style = ns.db.bar.attention or "both"
+    local alert = state == "missing" or state == "low"
+    local wantPulse = alert and (style == "both" or style == "pulse")
+    local wantHop = alert and (style == "both" or style == "bounce")
+    if alert then S.SetBorder(b.pulseBorder, state == "missing" and S.bad or S.low) end
+    if wantPulse then
+        if not b.pulse:IsPlaying() then b.pulse:Play() end
+    elseif b.pulse:IsPlaying() then
+        b.pulse:Stop(); b.pulseBorder:SetAlpha(0)
+    end
+    if b.hop then
+        if wantHop then
+            if not b.hop:IsPlaying() then pcall(b.hop.Play, b.hop) end
+        elseif b.hop:IsPlaying() then
+            b.hop:Stop()
+        end
+    end
+
     if state == "missing" then
         S.SetBorder(b, S.bad)
         b.icon:SetDesaturated(true)
         b.icon:SetVertexColor(0.55, 0.55, 0.55)
         b.timer:SetText("")
         b.count:SetText("")
-        if not b.pulse:IsPlaying() then b.pulse:Play() end
     else
-        if b.pulse:IsPlaying() then b.pulse:Stop() end
-        b.pulseBorder:SetAlpha(0)
         b.icon:SetDesaturated(false)
         b.icon:SetVertexColor(1, 1, 1)
         if state == "low" then
@@ -527,6 +543,7 @@ ns.On("ADDON_READY", function()
     cfg.fadeAlpha = cfg.fadeAlpha or 0.5
     cfg.scale = cfg.scale or 1
     if cfg.vertical == nil then cfg.vertical = false end
+    cfg.attention = cfg.attention or "both"
     if cfg.supplies == nil then cfg.supplies = true end
 
     bar = CreateFrame("Frame", "RogueLifeBar", UIParent)
