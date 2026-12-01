@@ -1,5 +1,10 @@
 # Rogue Life
 
+## 0.8.2
+- Top up panel at vendors: lists everything you're short of (Flash Powder, Blinding Powder, poison reagents and extra items) with prices, and one Top up button buys it all.
+- Works with TSM and other replacement vendor windows: the panel follows the vendor itself, attaches beside Blizzard's window when it's visible, and otherwise floats wherever you drag it.
+- /rl topup buys everything from a key or macro. Optional automatic top up when you open a vendor.
+
 ## 0.8.0
 - One Rogue Life window with tabs: Poisons, Lockpicking, Supplies and Settings. New look: header, big numbers, filled tabs, card rows and detail panels, in rogue yellow.
 - Make panel beside your Poisons window (Forever only allows crafting while it's open): one row per poison you know, what you have, what your stock level still needs, how many your reagents allow, and Make 1 / Make what I need buttons.

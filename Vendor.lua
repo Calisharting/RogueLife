@@ -166,46 +166,145 @@ function ns.BuyList(list)
 end
 
 ------------------------------------------------------------
--- Restock panel beside the vendor window
+-- Top up panel. Works with Blizzard's vendor window and with replacements such as TSM:
+-- it follows the vendor events rather than Blizzard's frame, attaches beside Blizzard's
+-- window when that's visible, and otherwise floats where you last put it.
 ------------------------------------------------------------
 local shop
+local merchantOpen = false
+local shopLines = {}
+
+-- Is Blizzard's own vendor window really on screen (not hidden or shrunk by another add-on)?
+local function BlizzardMerchantVisible()
+    local mf = MerchantFrame
+    if not (mf and mf:IsShown() and mf:IsVisible()) then return false end
+    local alpha = mf.GetEffectiveAlpha and mf:GetEffectiveAlpha()
+    if alpha and alpha < 0.1 then return false end
+    local scale = mf.GetEffectiveScale and mf:GetEffectiveScale()
+    if scale and scale < 0.2 then return false end
+    local left, top = mf:GetLeft(), mf:GetTop()
+    if not left or not top then return false end
+    if left > (UIParent:GetRight() or 99999) or top < 0 then return false end
+    return true
+end
+
+local function PlaceShop()
+    shop:ClearAllPoints()
+    if BlizzardMerchantVisible() then
+        shop:SetPoint("TOPLEFT", MerchantFrame, "TOPRIGHT", 6, 0)
+        shop.floating = false
+    else
+        local p = ns.db.vendor.point
+        if p then shop:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else shop:SetPoint("LEFT", UIParent, "LEFT", 460, 80) end
+        shop.floating = true
+    end
+end
+
 local function BuildShop()
     local S = ns.Style
     shop = CreateFrame("Frame", "RogueLifeShop", UIParent)
-    S.Panel(shop, true)
-    shop:SetSize(230, 60)
+    shop:SetSize(270, 100)
     shop:SetFrameStrata("HIGH")
-    shop:Hide()
-    shop.title = S.Title(shop, "Rogue Life restock")
-    shop.title:SetPoint("TOPLEFT", 8, -8)
-    shop.lines = S.Label(shop, "", 10)
-    shop.lines:SetPoint("TOPLEFT", 8, -26)
-    shop.lines:SetWidth(214)
-    shop.lines:SetSpacing(2)
-    shop.buy = S.Button(shop, "Buy", 214, 20, function()
-        local list = ns.ShoppingList()
-        ns.BuyList(list)
-        C_Timer.After(0.6, ns.RefreshShop)
+    shop:SetClampedToScreen(true)
+    shop:SetMovable(true)
+    shop:EnableMouse(true)
+    shop:RegisterForDrag("LeftButton")
+    shop:SetScript("OnDragStart", function(self)
+        if self.floating or IsShiftKeyDown() then self:StartMoving() end
     end)
-    shop.buy:SetPoint("BOTTOM", 0, 8)
+    shop:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local point, _, rel, x, y = self:GetPoint()
+        ns.db.vendor.point = { point, rel, x, y }
+        self.floating = true
+    end)
+    S.Box(shop)
+    local top = shop:CreateTexture(nil, "OVERLAY")
+    top:SetPoint("TOPLEFT", 1, -1)
+    top:SetPoint("TOPRIGHT", -1, -1)
+    top:SetHeight(2)
+    top:SetColorTexture(S.accent[1], S.accent[2], S.accent[3], 0.9)
+    shop.label = S.Section(shop, "Rogue Life")
+    shop.label:SetPoint("TOPLEFT", 12, -12)
+    shop.title = S.Text(shop, 15, "bold")
+    shop.title:SetPoint("TOPLEFT", 12, -26)
+    shop.title:SetText("Top up")
+    shop.note = S.Text(shop, 10, "regular", S.win.muted)
+    shop.note:SetWidth(246)
+    shop.buy = S.WButton(shop, "Top up", 246, 28, function() ns.TopUp() end, true)
+    shop.buy:SetPoint("BOTTOM", 0, 12)
+    shop:SetScript("OnEnter", function(self)
+        if not self.floating then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Drag to move this panel.", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    shop:SetScript("OnLeave", GameTooltip_Hide)
+    shop:Hide()
+end
+
+local function ShopLine(i)
+    local S = ns.Style
+    local l = shopLines[i]
+    if l then return l end
+    l = CreateFrame("Frame", nil, shop)
+    l:SetSize(246, 22)
+    l.icon = l:CreateTexture(nil, "ARTWORK")
+    l.icon:SetSize(18, 18)
+    l.icon:SetPoint("LEFT")
+    l.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    l.name = S.Text(l, 12, "regular")
+    l.name:SetPoint("LEFT", l.icon, "RIGHT", 8, 0)
+    l.name:SetWidth(150)
+    l.name:SetWordWrap(false)
+    l.cost = S.Text(l, 11, "regular", S.win.muted)
+    l.cost:SetPoint("RIGHT")
+    l.cost:SetJustifyH("RIGHT")
+    shopLines[i] = l
+    return l
 end
 
 function ns.RefreshShop()
     if not shop then return end
-    local merchant = MerchantFrame and MerchantFrame:IsShown()
-    if not merchant or not ns.db.vendor.show then shop:Hide(); return end
+    if not merchantOpen or not ns.db.vendor.show then shop:Hide(); return end
     local list, total = ns.ShoppingList()
     if #list == 0 then shop:Hide(); return end
-    local lines = {}
-    for _, e in ipairs(list) do
-        table.insert(lines, ("%dx %s  |cffaaaaaa%s|r"):format(e.need, e.name or ns.ItemName(e.itemID), GetCoinTextureString(e.cost)))
+    for i, e in ipairs(list) do
+        local l = ShopLine(i)
+        l:ClearAllPoints()
+        l:SetPoint("TOPLEFT", 12, -50 - (i - 1) * 24)
+        l.icon:SetTexture(ns.ItemIcon(e.itemID))
+        l.name:SetText(("%dx %s"):format(e.need, e.name or ns.ItemName(e.itemID)))
+        l.cost:SetText(GetCoinTextureString(e.cost))
+        l:Show()
     end
-    shop.lines:SetText(table.concat(lines, "\n"))
-    shop.buy.text:SetText("Buy all  " .. GetCoinTextureString(total))
-    shop:SetHeight(26 + (shop.lines:GetStringHeight() or (#lines * 14)) + 36)
-    shop:ClearAllPoints()
-    shop:SetPoint("TOPLEFT", MerchantFrame, "TOPRIGHT", 6, 0)
+    for i = #list + 1, #shopLines do shopLines[i]:Hide() end
+    local y = -50 - #list * 24 - 4
+    local note = ""
+    if ns.db.vendor.reagents and next(ns.acct.recipes or {}) == nil then
+        note = "Open your Poisons window once so Rogue Life knows which reagents your poisons need."
+    end
+    shop.note:SetText(note)
+    shop.note:ClearAllPoints()
+    shop.note:SetPoint("TOPLEFT", 12, y)
+    local noteH = note ~= "" and ((shop.note:GetStringHeight() or 24) + 6) or 0
+    shop.buy.text:SetText("Top up  " .. GetCoinTextureString(total))
+    shop:SetHeight(-y + noteH + 48)
+    PlaceShop()
     shop:Show()
+end
+
+-- Buys everything on the list (also /rl topup)
+function ns.TopUp()
+    if not merchantOpen then ns.Print("talk to a vendor first."); return end
+    local list, total = ns.ShoppingList()
+    if #list == 0 then ns.Print("nothing to top up here."); return end
+    if GetMoney and GetMoney() < total then
+        ns.Print("you can't afford all of it, so buying what you can in order.")
+    end
+    ns.BuyList(list)
+    ns.Print(("topped up %d item%s for %s."):format(#list, #list == 1 and "" or "s", GetCoinTextureString(total)))
+    C_Timer.After(0.8, ns.RefreshShop)
 end
 
 ns.On("ADDON_READY", function()
@@ -215,21 +314,23 @@ ns.On("ADDON_READY", function()
 end)
 
 ns.On("MERCHANT_SHOW", function()
-    C_Timer.After(0.3, function()
+    merchantOpen = true
+    -- Give replacement vendor windows (TSM etc.) a moment to take over before placing the panel
+    C_Timer.After(0.4, function()
+        if not merchantOpen then return end
         if ns.db.vendor.autoBuyPowders then
             local list = ns.ShoppingList()
-            local powders = {}
-            for _, e in ipairs(list) do
-                for _, p in ipairs(ns.Powders) do if p.id == e.itemID then table.insert(powders, e) end end
-            end
-            if #powders > 0 then ns.BuyList(powders); ns.Print("topped up your powders.") end
+            if #list > 0 then ns.BuyList(list); ns.Print("topped up automatically.") end
         end
         ns.RefreshShop()
     end)
 end)
 ns.On("MERCHANT_UPDATE", function() if shop and shop:IsShown() then ns.RefreshShop() end end)
-ns.On("BAG_UPDATE_DELAYED", function() if shop and shop:IsShown() then ns.RefreshShop() end end)
-ns.On("MERCHANT_CLOSED", function() if shop then shop:Hide() end end)
+ns.On("BAG_UPDATE_DELAYED", function() if shop and merchantOpen then ns.RefreshShop() end end)
+ns.On("MERCHANT_CLOSED", function()
+    merchantOpen = false
+    if shop then shop:Hide() end
+end)
 
 ------------------------------------------------------------
 -- Make panel: docked beside your Poisons window (Forever only allows crafting while it's open)

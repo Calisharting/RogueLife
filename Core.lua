@@ -472,6 +472,7 @@ local function ShowHelp()
     print("  /rl test              run the town check now")
     print("  /rl add <item> <n>    track an extra item")
     print("  /rl here              count where I'm standing as a safe area")
+    print("  /rl topup             buy everything you're short of at this vendor")
     print("  /rl duty              go on or off duty for lockpicking requests")
     print("  /rl pin               pin the best lockpicking spot on your map")
     print("  /rl unlock / lock      move and resize the bar (scroll to resize)")
@@ -536,6 +537,8 @@ SlashCmdList["ROGUELIFE"] = function(input)
         if ns.RefreshOptions then ns.RefreshOptions() end
     elseif cmd == "debug" then
         ns.DebugWeapons()
+    elseif cmd == "topup" or cmd == "buy" then
+        ns.TopUp()
     elseif cmd == "duty" then
         ns.SetDuty(not ns.db.locks.duty)
     elseif cmd == "pin" then
