@@ -37,6 +37,7 @@ local CHAR_DEFAULTS = {
         holding = {},
     },
     vendor = { show = true, autoBuyPowders = false, reagents = true },
+    onboard = { dismissed = false, setChosen = false, barPlaced = false, dutyTried = false },
 }
 
 -- Seeded once, never merged back in (so deleted sets and items stay deleted)
@@ -318,6 +319,7 @@ function ns.ActiveSet() return ns.db.sets[ns.db.activeSet] end
 function ns.SetActive(index)
     if ns.db.sets[index] then
         ns.db.activeSet = index
+        ns.db.onboard.setChosen = true
         ns.Print("using poison set: " .. ns.db.sets[index].name)
         if ns.UpdateButtons then ns.UpdateButtons() end
         if ns.RefreshOptions then ns.RefreshOptions() end
@@ -472,6 +474,7 @@ local function ShowHelp()
     print("  /rl test              run the town check now")
     print("  /rl add <item> <n>    track an extra item")
     print("  /rl here              count where I'm standing as a safe area")
+    print("  /rl setup             getting started steps")
     print("  /rl topup             buy everything you're short of at this vendor")
     print("  /rl duty              go on or off duty for lockpicking requests")
     print("  /rl pin               pin the best lockpicking spot on your map")
@@ -537,6 +540,8 @@ SlashCmdList["ROGUELIFE"] = function(input)
         if ns.RefreshOptions then ns.RefreshOptions() end
     elseif cmd == "debug" then
         ns.DebugWeapons()
+    elseif cmd == "setup" or cmd == "start" then
+        ns.OpenOptions("start")
     elseif cmd == "topup" or cmd == "buy" then
         ns.TopUp()
     elseif cmd == "duty" then

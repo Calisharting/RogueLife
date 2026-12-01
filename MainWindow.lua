@@ -184,7 +184,7 @@ local function BuildPoisons(page)
             b.choice = c
             b:SetScript("OnClick", function()
                 local set = ns.db.sets[editing]
-                if set then set[handKey][kind] = c.key; Changed() end
+                if set then set[handKey][kind] = c.key; ns.db.onboard.setChosen = true; Changed() end
             end)
             b:SetScript("OnEnter", function(self)
                 GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -252,6 +252,146 @@ local function BuildPoisons(page)
                 S.SetBorder(b, c.key == cur and S.accent or S.win.cardBorder)
             end
         end
+    end
+end
+
+------------------------------------------------------------
+-- Getting started: steps that need the player to do something, ticked off automatically
+------------------------------------------------------------
+local openPoisonsBtn
+
+local function KeyFor(binding)
+    return GetBindingKey and GetBindingKey(binding)
+end
+
+local STEPS = {
+    { key = "set", title = "Choose your poisons",
+      text = "Pick the set you want to use, or change what goes on each weapon.",
+      done = function() return ns.db.onboard.setChosen end,
+      button = "Choose", action = function() ns.OpenOptions("poisons") end },
+    { key = "recipes", title = "Open your Poisons window once",
+      text = "Rogue Life reads your recipes from it. After that it can top up the right reagents at the vendor and make poisons for you.",
+      done = function() return next(ns.acct.recipes or {}) ~= nil end,
+      secure = true },
+    { key = "bar", title = "Place your weapon bar",
+      text = "Unlock it, drag the gold tab to where you want it, scroll over it to resize, then lock it.",
+      done = function() return ns.db.onboard.barPlaced end,
+      button = "Unlock to move", action = function() ns.SetUnlocked(true) end },
+    { key = "keys", title = "Bind keys", optional = true,
+      text = "Optional: a key to apply your next poison, and one for Pick Lock. Esc > Options > Keybindings > AddOns > Rogue Life.",
+      done = function() return KeyFor("CLICK RogueLifeApplyButton:LeftButton") or KeyFor("CLICK RogueLifeLockButton:LeftButton") end,
+      button = "Keybindings", action = function()
+          if Settings and Settings.OpenToCategory and Settings.KEYBINDINGS_CATEGORY_ID then
+              Settings.OpenToCategory(Settings.KEYBINDINGS_CATEGORY_ID)
+          elseif KeyBindingFrame_LoadUI then KeyBindingFrame_LoadUI(); ShowUIPanel(KeyBindingFrame) end
+      end },
+    { key = "locks", title = "Lockpicking service", optional = true,
+      text = "Optional: check your advert and messages in Settings, then go on duty in the Lockpicking tab when you want work.",
+      done = function() return ns.db.onboard.dutyTried end,
+      button = "Lockpicking", action = function() ns.OpenOptions("locks") end },
+}
+
+local function StepsLeft()
+    local left = 0
+    for _, st in ipairs(STEPS) do if not st.optional and not st.done() then left = left + 1 end end
+    return left
+end
+ns.SetupStepsLeft = StepsLeft
+
+local function BuildStart(page)
+    local hello = S.Text(page, 13, "regular")
+    hello:SetPoint("TOPLEFT", 0, -2)
+    hello:SetWidth(INNER)
+    hello:SetText("A few things only you can do. Each step ticks itself off when it's done.")
+    local progress = S.Text(page, 11, "semi", S.win.muted)
+    progress:SetPoint("TOPRIGHT", 0, -24)
+    progress:SetJustifyH("RIGHT")
+    local line = S.ProgressLine(page, 3)
+    line:SetPoint("TOPLEFT", 0, -42)
+    line:SetPoint("TOPRIGHT", 0, -42)
+
+    local cards = {}
+    for i, st in ipairs(STEPS) do
+        local c = CreateFrame("Frame", nil, page)
+        c:SetSize(INNER, 66)
+        c:SetPoint("TOPLEFT", 0, -54 - (i - 1) * 72)
+        S.Box(c, S.win.card, S.win.cardBorder)
+        c.num = CreateFrame("Frame", nil, c)
+        c.num:SetSize(26, 26)
+        c.num:SetPoint("LEFT", 12, 0)
+        S.Box(c.num, S.win.bg, S.win.cardBorder)
+        c.numText = S.Text(c.num, 12, "bold")
+        c.numText:SetPoint("CENTER")
+        c.numText:SetJustifyH("CENTER")
+        c.title = S.Text(c, 13, "semi")
+        c.title:SetPoint("TOPLEFT", c.num, "TOPRIGHT", 12, 4)
+        c.title:SetText(st.title)
+        c.text = S.Text(c, 11, "regular", S.win.muted)
+        c.text:SetPoint("TOPLEFT", c.title, "BOTTOMLEFT", 0, -4)
+        c.text:SetWidth(INNER - 200)
+        c.text:SetText(st.text)
+        c.tag = S.Text(c, 10, "semi")
+        c.tag:SetPoint("TOPRIGHT", -12, -10)
+        c.tag:SetJustifyH("RIGHT")
+        if st.button then
+            c.btn = S.WButton(c, st.button, 120, 24, st.action)
+            c.btn:SetPoint("BOTTOMRIGHT", -12, 10)
+        end
+        c.step = st
+        cards[i] = c
+    end
+
+    -- Opening a profession window casts your Poisons skill, so this one has to be a secure button.
+    -- It's parented to UIParent and only shown while this page is on screen and you're out of combat.
+    openPoisonsBtn = CreateFrame("Button", "RogueLifeOpenPoisons", UIParent, "SecureActionButtonTemplate")
+    openPoisonsBtn:SetSize(120, 24)
+    openPoisonsBtn:RegisterForClicks("AnyUp", "AnyDown")
+    openPoisonsBtn:SetAttribute("type", "spell")
+    openPoisonsBtn:SetAttribute("spell", ns.SpellName(2842) or "Poisons")
+    openPoisonsBtn:SetFrameStrata("DIALOG")
+    S.Box(openPoisonsBtn, S.win.card, S.win.cardBorder)
+    openPoisonsBtn.text = S.Text(openPoisonsBtn, 12, "semi")
+    openPoisonsBtn.text:SetPoint("CENTER")
+    openPoisonsBtn.text:SetText("Open Poisons")
+    openPoisonsBtn:SetScript("OnEnter", function(self) self:SetBackdropBorderColor(unpack(S.accent)) end)
+    openPoisonsBtn:SetScript("OnLeave", function(self) self:SetBackdropBorderColor(unpack(S.win.cardBorder)) end)
+    openPoisonsBtn:Hide()
+
+    local done = S.WButton(page, "I'm all set", 130, 28, function()
+        ns.db.onboard.dismissed = true
+        ns.OpenOptions("poisons")
+    end, true)
+    done:SetPoint("BOTTOMRIGHT")
+    local later = S.WButton(page, "Remind me later", 140, 28, function() win:Hide() end)
+    later:SetPoint("RIGHT", done, "LEFT", -8, 0)
+
+    pageRefresh.start = function()
+        local total, ticked = 0, 0
+        for i, c in ipairs(cards) do
+            local st = c.step
+            local isDone = st.done() and true or false
+            if not st.optional then total = total + 1; if isDone then ticked = ticked + 1 end end
+            c.numText:SetText(isDone and "|cff73e0b8+|r" or tostring(i))
+            if isDone then
+                c.tag:SetText("Done"); c.tag:SetTextColor(unpack(S.win.good))
+                c:SetBackdropBorderColor(S.win.good[1] * 0.5, S.win.good[2] * 0.5, S.win.good[3] * 0.5, 1)
+            else
+                c.tag:SetText(st.optional and "Optional" or "To do")
+                local col = st.optional and S.win.muted or S.win.warn
+                c.tag:SetTextColor(col[1], col[2], col[3])
+                c:SetBackdropBorderColor(unpack(S.win.cardBorder))
+            end
+            if c.btn then c.btn:SetShown(not isDone) end
+            if st.secure and not InCombatLockdown() then
+                openPoisonsBtn:ClearAllPoints()
+                openPoisonsBtn:SetPoint("BOTTOMRIGHT", c, "BOTTOMRIGHT", -12, 10)
+                openPoisonsBtn:SetShown(not isDone and win:IsShown() and current == "start")
+            end
+        end
+        progress:SetText(("%d of %d done"):format(ticked, total))
+        line:SetMinMaxValues(0, total)
+        line:SetValue(ticked)
+        win.footer:SetText("Reopen this any time: Setup button or /rl setup")
     end
 end
 
@@ -762,12 +902,14 @@ end
 ------------------------------------------------------------
 -- Window
 ------------------------------------------------------------
-local TITLES = { poisons = "Poisons", locks = "Lockpicking", supplies = "Supplies", settings = "Settings" }
+local TITLES = { start = "Getting started", poisons = "Poisons", locks = "Lockpicking", supplies = "Supplies", settings = "Settings" }
 
 local function Select(key)
     current = key
     for k, p in pairs(pages) do p:SetShown(k == key) end
     win.title:SetText(TITLES[key])
+    if openPoisonsBtn and not InCombatLockdown() and key ~= "start" then openPoisonsBtn:Hide() end
+    if key == "start" then tabs:Highlight(nil) end
     win.footer:SetText("")
     RefreshCurrent()
 end
@@ -786,26 +928,46 @@ local function Build()
         { key = "supplies", label = "Supplies" }, { key = "settings", label = "Settings" },
     }, INNER, Select)
 
-    for _, key in ipairs({ "poisons", "locks", "supplies", "settings" }) do
+    for _, key in ipairs({ "start", "poisons", "locks", "supplies", "settings" }) do
         local p = CreateFrame("Frame", nil, win)
         p:SetPoint("TOPLEFT", 12, -110)
         p:SetPoint("BOTTOMRIGHT", -12, 28)
         p:Hide()
         pages[key] = p
     end
+    BuildStart(pages.start)
     BuildPoisons(pages.poisons)
     BuildLocks(pages.locks)
     BuildSupplies(pages.supplies)
     BuildSettings(pages.settings)
 
-    win:SetScript("OnShow", function() tabs:Select(current) end)
+    win:SetScript("OnShow", function() if current == "start" then Select("start") else tabs:Select(current) end end)
+    win:SetScript("OnHide", function() if openPoisonsBtn and not InCombatLockdown() then openPoisonsBtn:Hide() end end)
+    local setup = win:AddHeaderButton("Setup", 70, function() ns.OpenOptions("start") end)
+    win.setupButton = setup
 end
 
 function ns.OpenOptions(tab)
     if not win then Build() end
     if tab then current = tab end
-    if win:IsShown() then tabs:Select(current) else win:Show() end
+    if win:IsShown() then
+        if current == "start" then Select("start") else tabs:Select(current) end
+    else
+        win:Show()
+    end
 end
+
+-- Show Getting started on first login until it's done or dismissed
+ns.On("PLAYER_ENTERING_WORLD", function(isInitialLogin)
+    if not isInitialLogin then return end
+    C_Timer.After(6, function()
+        if ns.db.onboard.dismissed or StepsLeft() == 0 or InCombatLockdown() then return end
+        ns.OpenOptions("start")
+    end)
+end)
+ns.On("TRADE_SKILL_CLOSE", function() C_Timer.After(0.3, RefreshCurrent) end)
+ns.On("UPDATE_BINDINGS", function() RefreshCurrent() end)
+ns.On("PLAYER_REGEN_DISABLED", function() if openPoisonsBtn then openPoisonsBtn:Hide() end end)
 
 function RogueLife_ToggleLocks()
     if win and win:IsShown() and current == "locks" then win:Hide() else ns.OpenOptions("locks") end

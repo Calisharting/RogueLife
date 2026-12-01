@@ -1,5 +1,8 @@
 # Rogue Life
 
+## 0.8.3
+- Getting started: opens on your first login and walks you through the things only you can do (choose your poisons, open your Poisons window once, place the weapon bar, and optionally bind keys and try the lockpicking service). Each step ticks itself off and has a button that does it. Reopen it any time with the Setup button or /rl setup.
+
 ## 0.8.2
 - Top up panel at vendors: lists everything you're short of (Flash Powder, Blinding Powder, poison reagents and extra items) with prices, and one Top up button buys it all.
 - Works with TSM and other replacement vendor windows: the panel follows the vendor itself, attaches beside Blizzard's window when it's visible, and otherwise floats wherever you drag it.

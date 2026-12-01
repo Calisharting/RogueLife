@@ -642,6 +642,7 @@ function ns.SetUnlocked(unlocked)
     else
         bar.mover:Hide()
         bar:EnableMouseWheel(false)
+        ns.db.onboard.barPlaced = true
         ns.Print("frames locked.")
     end
     if ns.SetLockButtonUnlocked then ns.SetLockButtonUnlocked(unlocked) end

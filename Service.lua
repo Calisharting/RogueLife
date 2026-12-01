@@ -109,6 +109,7 @@ end
 
 function ns.SetDuty(on)
     ns.db.locks.duty = on
+    if on then ns.db.onboard.dutyTried = true end
     ns.Print(on and "on duty: watching chat for lockbox requests." or "off duty.")
     if ns.RefreshLocks then ns.RefreshLocks() end
     if ns.RefreshOptions then ns.RefreshOptions() end
