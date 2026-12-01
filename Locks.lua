@@ -563,6 +563,6 @@ end)
 
 -- Key binding labels
 BINDING_HEADER_ROGUELIFE = "Rogue Life"
-_G["BINDING_NAME_CLICK RogueLifeApplyButton:LeftButton"] = "Apply queue: next poison or stone"
+_G["BINDING_NAME_CLICK RogueLifeApplyButton:LeftButton"] = "Apply next poison or stone"
 _G["BINDING_NAME_CLICK RogueLifeLockButton:LeftButton"] = "Pick Lock (trade window or bags)"
 BINDING_NAME_ROGUELIFE_TOGGLE_LOCKS = "Show lockpicking window"

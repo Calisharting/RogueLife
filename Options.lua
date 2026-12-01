@@ -340,7 +340,6 @@ local function BuildBarPage()
     CheckRow(p, "Show the weapon bar", function() return db.bar.show end, function(v) db.bar.show = v end)
     CheckRow(p, "Fade it while everything's fine", function() return db.bar.fade end, function(v) db.bar.fade = v end)
     CheckRow(p, "Stack it vertically", function() return db.bar.vertical end, function(v) db.bar.vertical = v; ns.LayoutBar() end)
-    CheckRow(p, "Show the apply queue button (next poison or stone to put on)", function() return db.bar.queue end, function(v) db.bar.queue = v end)
     CheckRow(p, "Show my poisons, stones and powders under the bar", function() return db.bar.supplies end, function(v) db.bar.supplies = v end)
     NumberRow(p, "Size (%)", function() return math.floor((db.bar.scale or 1) * 100 + 0.5) end,
         function(n) ns.SetBarScale(math.min(math.max(n, 50), 200) / 100) end)

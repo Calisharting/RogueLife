@@ -1,8 +1,7 @@
 # Rogue Life
 
 ## 0.7.0
-- Apply queue button on the weapon bar (and a key binding): always holds the next poison or stone to put on. Poisons go on first, then stones, so a stone's cooldown doesn't hold you up. If everything left is waiting on a cooldown, it shows the countdown and lights up (with a sound) the moment it's ready.
-- Weapon buttons skip items that are on cooldown.
+- The "apply next" key puts both poisons on first, then stones.
 - Stock strip under the bar: your set's poisons and stones, powders and extra items, with counts. Red when you're below your minimum.
 - "Running low" message in chat as soon as anything drops below your minimum, not just when you reach town.
 

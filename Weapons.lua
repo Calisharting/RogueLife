@@ -208,16 +208,10 @@ local function HandPlan(hand, best, needs)
     local plan = { scan = scan, state = "ok" }
     for _, need in ipairs(needs) do
         if need.hand.slot == hand.slot then
-            if not plan.need then
-                plan.state = need.low and "low" or "missing"
-                plan.need = need
-            end
-            local item = best[need.fam.key]
-            -- Use the first thing for this hand that isn't on cooldown
-            if item and not plan.itemID then
-                local wait = ns.ItemCooldownLeft(item.itemID)
-                if wait <= 0 then plan.itemID = item.itemID else plan.waiting = wait end
-            end
+            plan.state = need.low and "low" or "missing"
+            plan.need = need
+            if best[need.fam.key] then plan.itemID = best[need.fam.key].itemID end
+            break
         end
     end
     -- Nothing needed: clicking refreshes the set's poison
@@ -325,7 +319,6 @@ local function UpdateBar()
     local unlocked = bar.mover and bar.mover:IsShown()
     if unlocked then
         for _, b in ipairs(handButtons) do b:Show() end
-        applyButton:Show()
         bar:Show()
     elseif ns.db.bar.show and shown > 0 then bar:Show() else bar:Hide() end
     -- Hidden button kept for the "apply next" key binding
@@ -470,7 +463,6 @@ ns.On("ADDON_READY", function()
     cfg.fadeAlpha = cfg.fadeAlpha or 0.5
     cfg.scale = cfg.scale or 1
     if cfg.vertical == nil then cfg.vertical = false end
-    if cfg.queue == nil then cfg.queue = true end
     if cfg.supplies == nil then cfg.supplies = true end
 
     bar = CreateFrame("Frame", "RogueLifeBar", UIParent)
@@ -529,34 +521,11 @@ ns.On("ADDON_READY", function()
     flyout:SetFrameStrata("DIALOG")
     flyout:Hide()
 
-    applyButton = S.IconButton("RogueLifeApplyButton", bar, "SecureActionButtonTemplate", SIZE)
+    applyButton = CreateFrame("Button", "RogueLifeApplyButton", UIParent, "SecureActionButtonTemplate")
     applyButton:RegisterForClicks("AnyUp", "AnyDown")
     applyButton:SetAttribute("type", "macro")
     applyButton:SetAttribute("macrotext", "")
-    S.AddWeaponArt(applyButton)
-    applyButton:RegisterForDrag("LeftButton")
-    applyButton:SetScript("OnDragStart", function()
-        if IsShiftKeyDown() and not InCombatLockdown() then bar:StartMoving() end
-    end)
-    applyButton:SetScript("OnDragStop", function() bar:StopMovingOrSizing(); SaveBarPosition() end)
-    applyButton:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:AddLine("Apply queue", unpack(S.accent))
-        local queue = ns.ApplyQueue()
-        if #queue == 0 then
-            GameTooltip:AddLine("Nothing to apply.", 0.8, 0.8, 0.8)
-        else
-            for i, a in ipairs(queue) do
-                local hand = a.slot == 16 and "Main hand" or "Off hand"
-                local wait = a.wait > 0 and ("  |cffff9900ready in %ds|r"):format(math.ceil(a.wait)) or ""
-                GameTooltip:AddLine(("%d. %s: %s%s"):format(i, hand, ns.ItemName(a.itemID), wait), 1, 1, 1)
-            end
-            GameTooltip:AddLine("Click (or press your key) once per item. Poisons go on first, then stones.", 0.6, 0.6, 0.6, true)
-        end
-        GameTooltip:AddLine("Key binding: Keybindings > AddOns > Rogue Life.", 0.6, 0.6, 0.6, true)
-        GameTooltip:Show()
-    end)
-    applyButton:SetScript("OnLeave", GameTooltip_Hide)
+    applyButton:Hide()
 
     MakeMover()
     ns.LayoutBar()
@@ -569,55 +538,11 @@ ns.On("ADDON_READY", function()
     ns.UpdateButtons()
 end)
 
-------------------------------------------------------------
--- Queue button: always holds the next thing to apply
-------------------------------------------------------------
-local queueTimer
+-- Hidden button behind the "apply next poison or stone" key binding
 function ns.UpdateQueueButton()
-    local b = applyButton
-    if not b or InCombatLockdown() then return end
-    local action, count = ns.NextApplyAction()
-    b.action, b.queued = action, count or 0
-    if queueTimer then queueTimer:Cancel(); queueTimer = nil end
-    if not action then
-        b:SetAttribute("macrotext", "")
-        b.icon:SetTexture("Interface\\Icons\\Ability_Rogue_DualWeild")
-        b.icon:SetDesaturated(true)
-        b.count:SetText("")
-        b.timer:SetText("")
-        S.SetBorder(b, S.border)
-        b.sweep:Clear()
-        b.ready = false
-        if ns.db.bar.queue then b:Show() else b:Hide() end
-        b:SetAlpha(0.6)
-        return
-    end
-    b:Show()
-    b:SetAlpha(1)
-    b.icon:SetTexture(ns.ItemIcon(action.itemID))
-    b.count:SetText(count > 1 and count or "")
-    b.timer:SetText(action.slot == 16 and "MH" or "OH")
-    if action.wait > 0 then
-        -- Everything left is on cooldown: show the wait, and get ready the moment it ends
-        b:SetAttribute("macrotext", "")
-        b.icon:SetDesaturated(true)
-        S.SetBorder(b, S.border)
-        local f = (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
-        local start, duration = f(action.itemID)
-        b.sweep:SetCooldown(start, duration)
-        b.ready = false
-        queueTimer = C_Timer.NewTimer(action.wait + 0.1, function()
-            queueTimer = nil
-            ns.UpdateButtons()
-            if applyButton.ready and ns.db.sound then PlaySound(SOUNDKIT.ALARM_CLOCK_WARNING_3 or 12889, "Master") end
-        end)
-    else
-        b:SetAttribute("macrotext", ("/use item:%d\n/use %d"):format(action.itemID, action.slot))
-        b.icon:SetDesaturated(false)
-        S.SetBorder(b, S.accent)
-        b.sweep:Clear()
-        b.ready = true
-    end
+    if not applyButton or InCombatLockdown() then return end
+    local action = ns.NextApplyAction()
+    applyButton:SetAttribute("macrotext", action and ("/use item:%d\n/use %d"):format(action.itemID, action.slot) or "")
 end
 
 ------------------------------------------------------------
@@ -634,14 +559,7 @@ function ns.LayoutBar()
             b:SetPoint("TOPLEFT", (i - 1) * (SIZE + GAP), 0)
         end
     end
-    applyButton:ClearAllPoints()
-    if vertical then
-        applyButton:SetPoint("TOPLEFT", 0, -2 * (SIZE + GAP + 14) - 4)
-        bar:SetSize(SIZE, SIZE * 3 + GAP * 2 + 46)
-    else
-        applyButton:SetPoint("TOPLEFT", 2 * (SIZE + GAP) + 4, 0)
-        bar:SetSize(SIZE * 3 + GAP * 2 + 4, SIZE + 14)
-    end
+    if vertical then bar:SetSize(SIZE, SIZE * 2 + GAP + 28) else bar:SetSize(SIZE * 2 + GAP, SIZE + 14) end
     if ns.LayoutSupplies then ns.LayoutSupplies() end
 end
 
