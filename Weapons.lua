@@ -353,22 +353,32 @@ local function UpdateTimers()
         if bar then bar:SetAlpha(1) end
         return
     end
+    -- Re-read both weapons every tick, so the colour always matches what's actually on them
+    -- (a stale state from before you applied a poison used to stick until your bags changed)
+    local okNeeds, needs = pcall(ns.WeaponNeeds)
+    if not okNeeds then needs = {} end
     for _, b in ipairs(handButtons) do
         if b:IsShown() and b.plan then
+            local okScan, fresh = pcall(ns.ScanHand, b.hand.slot)
+            local scan = (okScan and fresh) or b.plan.scan
+            b.plan.scan = scan
             local ok, hasMH, mhExp, mhCh, _, hasOH, ohExp, ohCh = pcall(GetWeaponEnchantInfo)
             local has, exp, ch
             if ok then
                 if b.hand.slot == 16 then has, exp, ch = hasMH, mhExp, mhCh else has, exp, ch = hasOH, ohExp, ohCh end
             end
             local minutes = has and exp and exp / 60000 or nil
-            local scan = b.plan.scan
             -- With a stone on as well, the game's single timer may be the stone's: use the poison's own
             if scan.poison and scan.stone and scan.poisonMinutes then minutes = scan.poisonMinutes end
             local stoneMinutes = scan.stone and (scan.stoneMinutes or (not scan.poison and minutes)) or nil
             SetStoneTime(b, stoneMinutes, stoneMinutes and stoneMinutes < ns.db.weapons.minMinutes)
-            local state = b.plan.state
-            if state == "ok" and b.plan.scan.poison and minutes and minutes < ns.db.weapons.minMinutes then state = "low" end
-            SetState(b, state, minutes, has and ch, b.plan.scan.poison and true)
+            local need
+            for _, n in ipairs(needs) do
+                if n.hand.slot == b.hand.slot then need = n; break end
+            end
+            local state = need and (need.low and "low" or "missing") or "ok"
+            b.plan.need, b.plan.state = need, state
+            SetState(b, state, minutes, has and ch, scan.poison and true)
             if state ~= "ok" then allFine = false end
         end
     end
@@ -580,7 +590,10 @@ ns.On("ADDON_READY", function()
                 if line:find(hand.label, 1, true) == 1 then GameTooltip:AddLine(line, 0.8, 0.8, 0.8) end
             end
             if self.plan and self.plan.need then
-                GameTooltip:AddLine(self.plan.need.reason, unpack(self.plan.state == "low" and S.low or S.bad))
+                GameTooltip:AddLine((self.plan.state == "low" and "Running out: " or "Needs attention: ") .. self.plan.need.reason,
+                    unpack(self.plan.state == "low" and S.low or S.bad))
+            elseif self.plan then
+                GameTooltip:AddLine("All good", 0.45, 0.88, 0.72)
             end
             if self.plan and self.plan.itemID then
                 GameTooltip:AddLine("Left-click: apply " .. ns.ItemName(self.plan.itemID), 0.6, 0.6, 0.6)

@@ -1,5 +1,9 @@
 # Rogue Life
 
+## 0.8.6
+- Fix: a weapon button could stay red after you'd fixed it (it only rechecked when your bags changed). Both weapons are now rechecked every half-second, so the colour always matches what's on them.
+- Weapon tooltips now say why a button is flagged, or "All good".
+
 ## 0.8.5
 - Weapon buttons now get your attention: when a poison is missing they pop up and down and their border pulses red; when it's running out, the same in amber. Choose Pulse and pop, Pulse only, Pop only or Off in Settings.
 
