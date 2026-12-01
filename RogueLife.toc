@@ -13,6 +13,7 @@ Data.lua
 Core.lua
 Style.lua
 Weapons.lua
+Supplies.lua
 Locks.lua
 Service.lua
 Vendor.lua

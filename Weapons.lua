@@ -158,12 +158,45 @@ local function FamilyIcon(fam, best)
     return ns.ItemIcon(fam.ids[#fam.ids])
 end
 
-function ns.NextApplyAction()
-    local _, best = ns.ScanBags()
-    for _, need in ipairs(ns.WeaponNeeds()) do
-        local item = best[need.fam.key]
-        if item then return { slot = need.hand.slot, itemID = item.itemID, need = need } end
+-- Seconds until an item can be used again (ignores the global cooldown)
+function ns.ItemCooldownLeft(itemID)
+    local f = (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
+    if not f or not itemID then return 0 end
+    local start, duration = f(itemID)
+    if start and duration and start > 0 and duration > 1.5 then
+        return math.max(0, start + duration - GetTime())
     end
+    return 0
+end
+
+-- Everything still to apply, in a sensible order: both poisons first, then stones,
+-- so a stone's cooldown doesn't hold up the other hand. Each entry says how long it must wait.
+function ns.ApplyQueue()
+    local _, best = ns.ScanBags()
+    local queue = {}
+    for _, kind in ipairs({ "poison", "stone" }) do
+        for _, need in ipairs(ns.WeaponNeeds()) do
+            if need.kind == kind then
+                local item = best[need.fam.key]
+                if item then
+                    table.insert(queue, { slot = need.hand.slot, itemID = item.itemID, need = need,
+                        wait = ns.ItemCooldownLeft(item.itemID) })
+                end
+            end
+        end
+    end
+    return queue
+end
+
+-- The next thing you can apply right now, or (if everything's waiting) the soonest one
+function ns.NextApplyAction()
+    local queue = ns.ApplyQueue()
+    local soonest
+    for _, a in ipairs(queue) do
+        if a.wait <= 0 then return a, #queue end
+        if not soonest or a.wait < soonest.wait then soonest = a end
+    end
+    return soonest, #queue
 end
 
 -- Works out what a hand's button should show and do
@@ -175,10 +208,16 @@ local function HandPlan(hand, best, needs)
     local plan = { scan = scan, state = "ok" }
     for _, need in ipairs(needs) do
         if need.hand.slot == hand.slot then
-            plan.state = need.low and "low" or "missing"
-            plan.need = need
-            if best[need.fam.key] then plan.itemID = best[need.fam.key].itemID end
-            break
+            if not plan.need then
+                plan.state = need.low and "low" or "missing"
+                plan.need = need
+            end
+            local item = best[need.fam.key]
+            -- Use the first thing for this hand that isn't on cooldown
+            if item and not plan.itemID then
+                local wait = ns.ItemCooldownLeft(item.itemID)
+                if wait <= 0 then plan.itemID = item.itemID else plan.waiting = wait end
+            end
         end
     end
     -- Nothing needed: clicking refreshes the set's poison
@@ -286,17 +325,18 @@ local function UpdateBar()
     local unlocked = bar.mover and bar.mover:IsShown()
     if unlocked then
         for _, b in ipairs(handButtons) do b:Show() end
+        applyButton:Show()
         bar:Show()
     elseif ns.db.bar.show and shown > 0 then bar:Show() else bar:Hide() end
     -- Hidden button kept for the "apply next" key binding
-    local action = ns.NextApplyAction()
-    applyButton:SetAttribute("macrotext", action and ("/use item:%d\n/use %d"):format(action.itemID, action.slot) or "")
+    ns.UpdateQueueButton()
     UpdateTimers()
 end
 
 function ns.UpdateButtons()
     if InCombatLockdown() then pendingUpdate = true; return end
     UpdateBar()
+    if ns.UpdateSupplies then ns.UpdateSupplies() end
     if ns.UpdateLockButton then ns.UpdateLockButton() end
 end
 
@@ -430,6 +470,8 @@ ns.On("ADDON_READY", function()
     cfg.fadeAlpha = cfg.fadeAlpha or 0.5
     cfg.scale = cfg.scale or 1
     if cfg.vertical == nil then cfg.vertical = false end
+    if cfg.queue == nil then cfg.queue = true end
+    if cfg.supplies == nil then cfg.supplies = true end
 
     bar = CreateFrame("Frame", "RogueLifeBar", UIParent)
     bar:SetSize(SIZE * 2 + GAP, SIZE + 14)
@@ -487,14 +529,37 @@ ns.On("ADDON_READY", function()
     flyout:SetFrameStrata("DIALOG")
     flyout:Hide()
 
-    MakeMover()
-    ns.LayoutBar()
-
-    applyButton = CreateFrame("Button", "RogueLifeApplyButton", UIParent, "SecureActionButtonTemplate")
+    applyButton = S.IconButton("RogueLifeApplyButton", bar, "SecureActionButtonTemplate", SIZE)
     applyButton:RegisterForClicks("AnyUp", "AnyDown")
     applyButton:SetAttribute("type", "macro")
     applyButton:SetAttribute("macrotext", "")
-    applyButton:Hide()
+    S.AddWeaponArt(applyButton)
+    applyButton:RegisterForDrag("LeftButton")
+    applyButton:SetScript("OnDragStart", function()
+        if IsShiftKeyDown() and not InCombatLockdown() then bar:StartMoving() end
+    end)
+    applyButton:SetScript("OnDragStop", function() bar:StopMovingOrSizing(); SaveBarPosition() end)
+    applyButton:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Apply queue", unpack(S.accent))
+        local queue = ns.ApplyQueue()
+        if #queue == 0 then
+            GameTooltip:AddLine("Nothing to apply.", 0.8, 0.8, 0.8)
+        else
+            for i, a in ipairs(queue) do
+                local hand = a.slot == 16 and "Main hand" or "Off hand"
+                local wait = a.wait > 0 and ("  |cffff9900ready in %ds|r"):format(math.ceil(a.wait)) or ""
+                GameTooltip:AddLine(("%d. %s: %s%s"):format(i, hand, ns.ItemName(a.itemID), wait), 1, 1, 1)
+            end
+            GameTooltip:AddLine("Click (or press your key) once per item. Poisons go on first, then stones.", 0.6, 0.6, 0.6, true)
+        end
+        GameTooltip:AddLine("Key binding: Keybindings > AddOns > Rogue Life.", 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end)
+    applyButton:SetScript("OnLeave", GameTooltip_Hide)
+
+    MakeMover()
+    ns.LayoutBar()
 
     local elapsed = 0
     bar:SetScript("OnUpdate", function(_, dt)
@@ -503,6 +568,57 @@ ns.On("ADDON_READY", function()
     end)
     ns.UpdateButtons()
 end)
+
+------------------------------------------------------------
+-- Queue button: always holds the next thing to apply
+------------------------------------------------------------
+local queueTimer
+function ns.UpdateQueueButton()
+    local b = applyButton
+    if not b or InCombatLockdown() then return end
+    local action, count = ns.NextApplyAction()
+    b.action, b.queued = action, count or 0
+    if queueTimer then queueTimer:Cancel(); queueTimer = nil end
+    if not action then
+        b:SetAttribute("macrotext", "")
+        b.icon:SetTexture("Interface\\Icons\\Ability_Rogue_DualWeild")
+        b.icon:SetDesaturated(true)
+        b.count:SetText("")
+        b.timer:SetText("")
+        S.SetBorder(b, S.border)
+        b.sweep:Clear()
+        b.ready = false
+        if ns.db.bar.queue then b:Show() else b:Hide() end
+        b:SetAlpha(0.6)
+        return
+    end
+    b:Show()
+    b:SetAlpha(1)
+    b.icon:SetTexture(ns.ItemIcon(action.itemID))
+    b.count:SetText(count > 1 and count or "")
+    b.timer:SetText(action.slot == 16 and "MH" or "OH")
+    if action.wait > 0 then
+        -- Everything left is on cooldown: show the wait, and get ready the moment it ends
+        b:SetAttribute("macrotext", "")
+        b.icon:SetDesaturated(true)
+        S.SetBorder(b, S.border)
+        local f = (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
+        local start, duration = f(action.itemID)
+        b.sweep:SetCooldown(start, duration)
+        b.ready = false
+        queueTimer = C_Timer.NewTimer(action.wait + 0.1, function()
+            queueTimer = nil
+            ns.UpdateButtons()
+            if applyButton.ready and ns.db.sound then PlaySound(SOUNDKIT.ALARM_CLOCK_WARNING_3 or 12889, "Master") end
+        end)
+    else
+        b:SetAttribute("macrotext", ("/use item:%d\n/use %d"):format(action.itemID, action.slot))
+        b.icon:SetDesaturated(false)
+        S.SetBorder(b, S.accent)
+        b.sweep:Clear()
+        b.ready = true
+    end
+end
 
 ------------------------------------------------------------
 -- Layout: horizontal or vertical
@@ -518,7 +634,15 @@ function ns.LayoutBar()
             b:SetPoint("TOPLEFT", (i - 1) * (SIZE + GAP), 0)
         end
     end
-    if vertical then bar:SetSize(SIZE, SIZE * 2 + GAP + 28) else bar:SetSize(SIZE * 2 + GAP, SIZE + 14) end
+    applyButton:ClearAllPoints()
+    if vertical then
+        applyButton:SetPoint("TOPLEFT", 0, -2 * (SIZE + GAP + 14) - 4)
+        bar:SetSize(SIZE, SIZE * 3 + GAP * 2 + 46)
+    else
+        applyButton:SetPoint("TOPLEFT", 2 * (SIZE + GAP) + 4, 0)
+        bar:SetSize(SIZE * 3 + GAP * 2 + 4, SIZE + 14)
+    end
+    if ns.LayoutSupplies then ns.LayoutSupplies() end
 end
 
 ------------------------------------------------------------
@@ -641,6 +765,8 @@ local function QueueUpdate()
 end
 
 ns.On("BAG_UPDATE_DELAYED", QueueUpdate)
+ns.On("BAG_UPDATE_COOLDOWN", QueueUpdate)
+ns.On("UNIT_SPELLCAST_SUCCEEDED", function(unit) if unit == "player" then QueueUpdate() end end)
 ns.On("UNIT_INVENTORY_CHANGED", function(unit) if unit == "player" then QueueUpdate() end end)
 ns.On("PLAYER_EQUIPMENT_CHANGED", QueueUpdate)
 ns.On("PLAYER_REGEN_ENABLED", function()
