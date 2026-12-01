@@ -16,7 +16,7 @@ local CHAR_DEFAULTS = {
     triggers    = { rested = true, sanctuary = true, towns = true, custom = true },
     stock       = { poison = 10, stone = 5 },
     powders     = { blinding = { enabled = true, min = 10 }, flash = { enabled = true, min = 5 } },
-    weapons     = { warn = true, minMinutes = 5, minCharges = 15 },
+    weapons     = { warn = true, minMinutes = 5, minCharges = 15, announce = true },
     button      = { show = true, scale = 1 },
     minimap     = { hide = false, angle = 200 },
     activeSet   = 1,

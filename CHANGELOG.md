@@ -1,5 +1,8 @@
 # Rogue Life
 
+## 0.8.8
+- On-screen announcements as timers run down, in the raid-warning style that fades by itself: when a poison or stone drops below your running-out time, again at 1 minute, when poison charges get low, and when it wears off. Once per crossing, resets when you reapply, works in combat. Switch off in Settings.
+
 ## 0.8.7
 - Removed the make panel beside the Poisons window (it covered other profession buttons). Rogue Life still reads your recipes quietly when you open the window, so Top up buys the right reagents.
 

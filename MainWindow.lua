@@ -854,6 +854,8 @@ local function BuildSettings(page)
 
     f:Section("Warnings and alerts")
     f:Check("Warn me when a weapon has no poison or it's running out", function() return db.weapons.warn end, function(v) db.weapons.warn = v end)
+    f:Check("Announce on screen as poisons and stones run down (and when they wear off)",
+        function() return db.weapons.announce ~= false end, function(v) db.weapons.announce = v end, 26)
     f:Number("Running out means fewer minutes than", function() return db.weapons.minMinutes end, function(n) db.weapons.minMinutes = n end, 26)
     f:Number("or fewer charges than", function() return db.weapons.minCharges end, function(n) db.weapons.minCharges = n end, 26)
     f:Check("Show alerts in the middle of the screen (otherwise chat only)", function() return db.raidWarning end, function(v) db.raidWarning = v end)

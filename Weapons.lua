@@ -342,6 +342,51 @@ local function SetState(b, state, minutes, charges, hasPoison)
     end
 end
 
+------------------------------------------------------------
+-- On-screen announcements as timers run down (raid-warning style; fades by itself)
+------------------------------------------------------------
+local lastSeen = {}   -- [slot..kind] = { minutes = n, charges = n, present = bool, name = s }
+
+local function Announce(msg)
+    local db = ns.db
+    if not db.enabled or not db.weapons.warn or db.weapons.announce == false then return end
+    if db.raidWarning ~= false and RaidNotice_AddMessage and RaidWarningFrame then
+        RaidNotice_AddMessage(RaidWarningFrame, msg, { r = S.accent[1], g = S.accent[2], b = S.accent[3] })
+    end
+    ns.Print(msg)
+    if db.sound and PlaySound then PlaySound(SOUNDKIT.RAID_WARNING or 8959, "Master") end
+end
+
+-- kind = "poison" or "stone"; label = "Main hand"/"Off hand"
+local function Watch(slot, label, kind, name, minutes, charges)
+    local key = slot .. kind
+    local prev = lastSeen[key]
+    local present = name ~= nil
+    local db = ns.db.weapons
+    if prev then
+        if prev.present and not present then
+            Announce(("%s: %s has worn off"):format(label, prev.name or kind))
+        elseif present and prev.present then
+            local reapplied = (minutes and prev.minutes and minutes > prev.minutes + 1)
+                or (charges and prev.charges and charges > prev.charges + 5)
+            if not reapplied then
+                for _, t in ipairs({ db.minMinutes, 1 }) do
+                    if t and t > 0 and minutes and prev.minutes and prev.minutes >= t and minutes < t then
+                        Announce(("%s: %s, %s left"):format(label, name, t == 1 and "1 min" or (math.floor(minutes + 0.5) .. " min")))
+                        break
+                    end
+                end
+                if kind == "poison" and charges and prev.charges and charges > 0
+                    and prev.charges >= db.minCharges and charges < db.minCharges then
+                    Announce(("%s: %s, %d charges left"):format(label, name, charges))
+                end
+            end
+        end
+    end
+    lastSeen[key] = { minutes = minutes, charges = charges, present = present, name = name }
+end
+ns.WatchTimer = Watch
+
 local function UpdateTimers()
     local allFine = true
     if preview then
@@ -372,6 +417,11 @@ local function UpdateTimers()
             if scan.poison and scan.stone and scan.poisonMinutes then minutes = scan.poisonMinutes end
             local stoneMinutes = scan.stone and (scan.stoneMinutes or (not scan.poison and minutes)) or nil
             SetStoneTime(b, stoneMinutes, stoneMinutes and stoneMinutes < ns.db.weapons.minMinutes)
+            -- Announce crossings (running out, last minute, worn off)
+            local poisonName = scan.poison and ((scan.poison.displayName or scan.poison.name)) or nil
+            local stoneName = scan.stone and (scan.stone.displayName or scan.stone.name) or nil
+            Watch(b.hand.slot, b.hand.label, "poison", poisonName, scan.poison and minutes or nil, has and ch or nil)
+            Watch(b.hand.slot, b.hand.label, "stone", stoneName, stoneMinutes, nil)
             local need
             for _, n in ipairs(needs) do
                 if n.hand.slot == b.hand.slot then need = n; break end
@@ -800,7 +850,10 @@ C_Timer.NewTicker(15, function()
     if ns.disabled or not ns.db or not ns.db.enabled or not ns.db.weapons.warn then return end
     if InCombatLockdown() or UnitIsDeadOrGhost("player") or UnitOnTaxi("player") then return end
     QueueUpdate() -- enchant timers tick down without an event
-    local problems = ns.WeaponProblems()
+    local problems = {}
+    for _, need in ipairs(ns.WeaponNeeds()) do
+        if not need.low then table.insert(problems, need.hand.label .. ": " .. need.reason) end
+    end
     local key = table.concat(problems, "|")
     if #problems > 0 and key ~= lastWarned then
         ns.Alert("weapons", table.concat(problems, ". "))
